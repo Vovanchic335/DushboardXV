@@ -56,7 +56,13 @@ def http_request(session: Any, method: str, url: str, **kwargs):
     except Exception as e:  # noqa: BLE001
         names = {c.__name__ for c in type(e).__mro__}
         if "RefreshError" in names:
-            raise AccessDenied("Ключ сервисной учётки не принят", "E-AUTH") from e
+            email = getattr(getattr(session, 'credentials', None), 'client_email', '???')
+            kid = getattr(getattr(session, 'credentials', None), 'private_key_id', '???')
+            raise AccessDenied(
+                f"Ключ сервисной учётки отозван в Google Cloud. "
+                f"Учётка: {email} (ID ключа: {kid}). "
+                f"Создайте новый ключ (Keys → Add key → Create new key → JSON) и замените service_account.json.",
+                "E-AUTH") from e
         if _is_network_error(e) or isinstance(e, OSError):
             raise NetworkError(str(e)) from e
         raise

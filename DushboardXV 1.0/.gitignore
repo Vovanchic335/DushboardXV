@@ -1,0 +1,13 @@
+# Ключ сервисной учётки — никогда не публиковать
+service_account.json
+*.pem
+*.key
+
+# Локальное окружение и мусор Python
+.venv/
+__pycache__/
+*.pyc
+
+# Сборка
+build/
+dist/

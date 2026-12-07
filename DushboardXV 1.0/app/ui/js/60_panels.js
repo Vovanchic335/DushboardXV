@@ -23,8 +23,8 @@ function selectOf(options, value) {
 }
 const RULE_OP_OPTS = [['gt', 'больше'], ['ge', 'не меньше'], ['lt', 'меньше'], ['le', 'не больше'], ['eq', 'равно'], ['ne', 'не равно']];
 const RULE_COLOR_OPTS = [['ok', 'Зелёный'], ['bad', 'Красный'], ['peach', 'Персиковый'], ['blue', 'Синий'], ['mint', 'Мятный'], ['lav', 'Сиреневый'], ['text', 'Обычный']];
-const WITH_FSN = ['kpi', 'gauge', 'pbar'];
-const WITH_RULES = ['kpi', 'gauge', 'pbar'];
+const WITH_FSN = ['kpi', 'gauge', 'pbar', 'vbar', 'fpy', 'custom'];
+const WITH_RULES = ['kpi', 'gauge', 'pbar', 'fpy'];
 const WITH_SCALE = ['gauge', 'pbar'];
 
 /* Ползунок размера шрифта: ступени FONT_STEPS (% от обычного) */
@@ -77,6 +77,7 @@ async function openWidgetDrawer(id) {
   const srcSel = selectOf(S.cfg.sources.map(s => [s.id, s.name]), d.source);
   const metricSel = h('select', {class: 'inp'});
   const accentBox = h('div', {class: 'fld'});
+  const blocksBox = h('div', {});
   const catsBox = h('div', {});
   d.params = d.params || {};
   d.style = d.style || {};
@@ -114,7 +115,7 @@ async function openWidgetDrawer(id) {
       : '';
   }
   function drawAccent() {
-    const showIt = ['kpi', 'progress', 'stages', 'bars', 'columns'].includes(typeSel.value);
+    const showIt = ['kpi', 'progress', 'vbar', 'stages', 'bars', 'columns', 'fpy', 'custom'].includes(typeSel.value);
     accentBox.replaceChildren();
     accentBox.style.display = showIt ? '' : 'none';
     if (!showIt) return;
@@ -123,6 +124,84 @@ async function openWidgetDrawer(id) {
       h('div', {class: 'dots'}, ACCENTS.map(a => h('button', {type: 'button', title: ACCENT_NAMES[a], 'aria-label': ACCENT_NAMES[a],
         class: cur === a ? 'on' : '', style: {background: cvar(a), color: cvar(a)},
         onclick: () => { if (cur === a) delete d.style.accent; else d.style.accent = a; drawAccent(); }}))));
+    /* точная настройка: ползунки RGB и градиент */
+    const rgb = hex => {
+      const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+      const n = m ? parseInt(m[1], 16) : 0x6ecfdc;
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    };
+    const hexOf = ([r, g, b]) => '#' + [r, g, b].map(v => clamp(v, 0, 255).toString(16).padStart(2, '0')).join('');
+    const preview = h('div', {style: {height: '26px', borderRadius: '4px', boxShadow: '0 0 0 1px var(--line) inset', flex: '1'}});
+    const paint = () => {
+      const s = d.style;
+      preview.style.background = s.c1 && s.c2 && s.grad ? `linear-gradient(${s.angle == null ? 90 : s.angle}deg, ${s.c1}, ${s.c2})` : (s.c1 || cvar(s.accent || 'blue'));
+    };
+    const slider = (label, key) => {
+      const [r0, g0, b0] = rgb(d.style[key] || d.style.c1 || '#6ecfdc');
+      const mk = (name, idx, val) => {
+        const inp = h('input', {type: 'range', min: 0, max: 255, value: val, style: {flex: '1', accentColor: cvar('blue')}});
+        const out = h('b', {style: {minWidth: '30px', textAlign: 'right', fontSize: '12px'}}, val);
+        inp.addEventListener('input', () => {
+          out.textContent = inp.value;
+          const arr = rgb(d.style[key] || d.style.c1 || '#6ecfdc');
+          arr[idx] = +inp.value;
+          d.style[key] = hexOf(arr);
+          if (key === 'c1' && !d.style.c2) { d.style.c2 = d.style.c1; }
+          paint();
+        });
+        return h('div', {style: {display: 'flex', alignItems: 'center', gap: '8px'}}, h('span', {style: {width: '10px', color: 'var(--muted)', fontSize: '11px'}}, name), inp, out);
+      };
+      return h('div', {class: 'fld', style: {marginBottom: '8px'}},
+        h('div', {class: 'lab'}, label), mk('R', 0, r0), mk('G', 1, g0), mk('B', 2, b0));
+    };
+    const gradOn = h('input', {type: 'checkbox'}); gradOn.checked = !!d.style.grad;
+    const angle = h('input', {type: 'range', min: 0, max: 360, value: d.style.angle == null ? 90 : d.style.angle, style: {flex: '1', accentColor: cvar('blue')}});
+    const gradBox = h('div', {style: {display: gradOn.checked ? '' : 'none'}});
+    gradOn.addEventListener('change', () => {
+      d.style.grad = gradOn.checked;
+      if (gradOn.checked && !d.style.c2) d.style.c2 = d.style.c1 || '#6ecfdc';
+      gradBox.style.display = gradOn.checked ? '' : 'none';
+      paint();
+    });
+    angle.addEventListener('input', () => { d.style.angle = +angle.value; paint(); });
+    accentBox.append(
+      h('div', {style: {display: 'flex', alignItems: 'center', gap: '10px', margin: '6px 0'}}, preview,
+        h('button', {class: 'btn', style: {height: '30px'}, onclick: () => { delete d.style.c1; delete d.style.c2; delete d.style.grad; paint(); drawAccent(); }}, 'Сбросить')),
+      slider('Основной цвет (RGB)', 'c1'),
+      h('label', {class: 'chk'}, gradOn, 'Градиент из двух цветов'),
+      gradBox,
+      h('div', {class: 'fld'}, h('div', {class: 'lab'}, 'Угол градиента'), angle));
+    const gs = slider('Второй цвет (RGB)', 'c2');
+    gradBox.append(gs);
+    paint();
+  }
+  function drawBlocks() {
+    blocksBox.replaceChildren();
+    blocksBox.style.display = typeSel.value === 'custom' ? '' : 'none';
+    if (typeSel.value !== 'custom') return;
+    const blocks = d.params.blocks = Array.isArray(d.params.blocks) ? d.params.blocks : [];
+    const list = h('div', {});
+    const redraw = () => { drawBlocks(); };
+    blocks.forEach((b, i) => {
+      const kind = selectOf([['text', 'Текст'], ['value', 'Крупное число'], ['bar', 'Полоса'], ['ring', 'Кольцо'], ['row', 'Строка']], b.kind || 'text');
+      kind.addEventListener('change', () => { b.kind = kind.value; });
+      const label = h('input', {class: 'inp', value: b.label || '', placeholder: 'Подпись', maxlength: 60});
+      label.addEventListener('input', () => { b.label = label.value; });
+      const extra = h('input', {class: 'inp', value: b.text || '', placeholder: 'Текст (для блока «Текст»)', maxlength: 200});
+      extra.addEventListener('input', () => { b.text = extra.value; });
+      const idx = h('input', {class: 'inp', type: 'number', min: 0, value: b.idx == null ? '' : b.idx, placeholder: '№', style: {width: '56px'}});
+      idx.addEventListener('input', () => { b.idx = idx.value === '' ? null : +idx.value; });
+      const color = h('input', {class: 'inp', value: b.color || '', placeholder: '#6ecfdc', style: {width: '96px'}, maxlength: 9});
+      color.addEventListener('input', () => { b.color = color.value; });
+      list.append(h('div', {class: 'cust-ed'},
+        kind, label, h('button', {class: 'btn danger', title: 'Удалить блок', onclick: () => { blocks.splice(i, 1); redraw(); }}, icon('trash'))));
+      list.append(h('div', {class: 'cust-ed', style: {marginTop: '-4px'}},
+        extra, idx, color));
+    });
+    blocksBox.append(h('div', {class: 'fld'}, h('div', {class: 'lab'}, 'Блоки виджета'),
+      h('div', {class: 'hint', style: {marginBottom: '6px'}}, 'Соберите свой виджет: текст, число из показателя, полоса или кольцо. «№» — номер строки данных (для показателя «подписи и значения»).'),
+      list,
+      h('button', {class: 'btn', onclick: () => { blocks.push({kind: 'value', label: 'Значение'}); redraw(); }}, icon('plus'), 'Добавить блок')));
   }
   function drawFonts() {
     fontBox.replaceChildren(fontSlider(d, 'fs', 'Размер текста в виджете', 'Подписи, оси, таблицы. 100% — обычный. Общий размер для всех виджетов — в «Настройки → Внешний вид».'),
@@ -135,6 +214,7 @@ async function openWidgetDrawer(id) {
     stackBox.style.display = typeSel.value === 'columns' ? '' : 'none';
     drawFonts();
     drawAccent();
+    drawBlocks();
     title.placeholder = WTYPES[typeSel.value].title;
   }
   catsBox.append(field('Какие категории показывать', cats, 'Через запятую. Пусто — показывать все. Пользователь может скрывать их кнопками на самом виджете.'));
@@ -183,6 +263,10 @@ async function openWidgetDrawer(id) {
     if (WITH_RULES.includes(type) && okRules.length) w.params.rules = okRules; else delete w.params.rules;
     if (WITH_SCALE.includes(type) && w.params.min != null && w.params.max != null && w.params.min >= w.params.max) { err.textContent = 'Начало шкалы должно быть меньше конца.'; return; }
     if (!WITH_FSN.includes(type)) delete w.style.fsn;
+    if (type === 'custom') {
+      w.params.blocks = (d.params.blocks || []).filter(b => b && b.kind);
+      if (!w.params.blocks.length) delete w.params.blocks;
+    } else delete w.params.blocks;
     if (isNew) t.widgets.push(w); else t.widgets[t.widgets.findIndex(x => x.id === d.id)] = w;
     commitLayout(t, arrange(t.widgets, w.id, cand));    // соседей раздвигаем, а не отказываем
     delete S.data[w.id]; delete S.cats[w.id];
@@ -206,7 +290,7 @@ async function openWidgetDrawer(id) {
     field('Название', title),
     field('Источник данных', srcSel),
     field('Показатель', metricSel, null), metricHint,
-    accentBox, catsBox, stackBox, scaleBox, rulesBox, fontBox,
+    accentBox, blocksBox, catsBox, stackBox, scaleBox, rulesBox, fontBox,
     h('div', {class: 'fld'}, h('div', {class: 'lab'}, 'Место и размер (в клетках)'),
       h('div', {class: 'row2'},
         h('div', {}, h('div', {class: 'hint'}, 'Столбец'), nx), h('div', {}, h('div', {class: 'hint'}, 'Строка'), ny),

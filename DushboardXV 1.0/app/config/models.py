@@ -30,6 +30,7 @@ DEFAULT_TOTAL = {"id": TOTAL_SECTION_ID, "title": "Производство", "k
 WIDGET_TYPES = {
     "kpi":      {"title": "Показатель",           "w": 3, "h": 4,  "min_w": 2, "min_h": 3},
     "progress": {"title": "Полосы прогресса",     "w": 5, "h": 6,  "min_w": 3, "min_h": 4},
+    "vbar":     {"title": "Цилиндр прогресса",    "w": 4, "h": 8,  "min_w": 3, "min_h": 5},
     "stages":   {"title": "Этапы",                "w": 5, "h": 10, "min_w": 3, "min_h": 6},
     "line":     {"title": "График-линия",         "w": 7, "h": 10, "min_w": 4, "min_h": 6},
     "bars":     {"title": "Столбцы по категориям", "w": 7, "h": 10, "min_w": 4, "min_h": 6},
@@ -38,6 +39,8 @@ WIDGET_TYPES = {
     "columns":  {"title": "Столбчатая диаграмма", "w": 6, "h": 10, "min_w": 3, "min_h": 6},
     "gauge":    {"title": "Спидометр",            "w": 4, "h": 8,  "min_w": 3, "min_h": 5},
     "pbar":     {"title": "Прогресс-бар",         "w": 6, "h": 4,  "min_w": 3, "min_h": 3},
+    "fpy":      {"title": "FPY (брак, %)",        "w": 4, "h": 5,  "min_w": 3, "min_h": 4},
+    "custom":   {"title": "Свой виджет",          "w": 4, "h": 6,  "min_w": 2, "min_h": 3},
 }
 RULE_OPS = ("gt", "ge", "lt", "le", "eq", "ne")
 RULE_COLORS = ("ok", "bad", "peach", "blue", "mint", "lav", "text")
@@ -45,10 +48,11 @@ RULE_COLORS = ("ok", "bad", "peach", "blue", "mint", "lav", "text")
 SOURCE_TYPES = {
     "demo": "Тестовые данные",
     "sheets": "Google-таблица",
+    "manual": "Ручной ввод (как в таблице)",
 }
-IMPLEMENTED_SOURCES = {"demo", "sheets"}
+IMPLEMENTED_SOURCES = {"demo", "sheets", "manual"}
 
-ACCENTS = ("blue", "mint", "peach", "lav")
+ACCENTS = ("blue", "mint", "peach", "lav", "gold", "bad")
 PALETTE_KEYS = ("bg", "panel", "panel2", "text", "muted", "blue", "mint", "peach", "lav", "ok", "bad")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -126,6 +130,13 @@ def _validate_widget(raw, rows: int, cols: int, source_ids: list[str], seen: set
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
             params.pop(key)
     out_style = {"accent": accent} if accent else {}
+    for key in ("c1", "c2"):                       # свои цвета: точная настройка RGB в интерфейсе
+        v = style.get(key)
+        if isinstance(v, str) and HEX.match(v):
+            out_style[key] = v.lower()
+    if style.get("grad") is True and "c1" in out_style:
+        out_style["grad"] = True
+        out_style["angle"] = _int(style.get("angle"), 90, 0, 360)
     for key in ("fs", "fsn"):
         if style.get(key) not in (None, ""):
             v = _int(style.get(key), 100, FS_MIN, FS_MAX)
@@ -153,6 +164,21 @@ def clean_rules(raw) -> list[dict]:
     return out
 
 
+def _plain(v, depth: int = 0):
+    """Простое значение: строка/число/логическое/список/словарь простых (ячейки ручной таблицы, блоки виджета)."""
+    if isinstance(v, str):
+        return v[:500]
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return v
+    if isinstance(v, list) and depth < 3:
+        return [_plain(x, depth + 1) for x in v[:200]]
+    if isinstance(v, dict) and depth < 3:
+        return {str(k)[:60]: _plain(x, depth + 1) for k, x in list(v.items())[:50]}
+    return None
+
+
 def _json_safe(d: dict, depth: int = 0) -> dict:
     """Оставляем только простые значения (строки, числа, логические, списки, словари)."""
     out = {}
@@ -161,8 +187,7 @@ def _json_safe(d: dict, depth: int = 0) -> dict:
         if isinstance(v, (str, int, float, bool)) or v is None:
             out[k] = v[:500] if isinstance(v, str) else v
         elif isinstance(v, list) and depth < 3:
-            out[k] = [x[:200] if isinstance(x, str) else x for x in v
-                      if isinstance(x, (str, int, float, bool))][:100]
+            out[k] = [_plain(x, 0) for x in v[:200]]
         elif isinstance(v, dict) and depth < 3:
             out[k] = _json_safe(v, depth + 1)
     return out

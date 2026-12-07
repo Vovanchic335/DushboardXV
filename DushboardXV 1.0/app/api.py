@@ -146,7 +146,7 @@ class Api:
                     self._version_ok = None
             if res.state != AccessState.OK:
                 log.warning("Запуск не разрешён: %s %s %s", res.state.value, res.code, res.detail)
-            return {"ok": True, "state": res.state.value, "code": res.code,
+            return {"ok": True, "state": res.state.value, "code": res.code, "detail": res.detail or "",
                     "app_version": self._version, "table_version": res.table_version,
                     "version_ok": self._version_ok, "version_newer": self._version_newer}
 
@@ -214,9 +214,10 @@ class Api:
         tab = next(t for t in cfg["tabs"] if widget in t["widgets"])
         sec = next((x for x in cfg["sections"] if x["id"] == tab["section"]), None)
         scope = (sec.get("include") if sec and sec.get("kind") == "total" else [tab["section"]]) or []
-        if source["type"] == "sheets":
+        if source["type"] in ("sheets", "manual"):
             try:
-                return {"ok": True, "data": engine.fetch_widget(cfg, widget, scope, self._client, self._today(), resolve_period(period, self._today()))}
+                return {"ok": True, "data": engine.fetch_widget(cfg, widget, scope, self._client if source["type"] == "sheets" else None,
+                                                                self._today(), resolve_period(period, self._today()))}
             except AppError as e:
                 return {"ok": False, "error": str(e), "code": e.code, "title": _ERR_TITLES.get(e.code, "Не удалось получить данные")}
         try:
@@ -231,7 +232,7 @@ class Api:
         self._need("view")
         cfg = self._store.load_shared()
         src = next((s for s in cfg["sources"] if s["id"] == source_id), None) if source_id else None
-        if src is not None and src["type"] == "sheets":
+        if src is not None and src["type"] in ("sheets", "manual"):
             kinds = engine.IND_FOR_WIDGET.get(str(widget_type), [])
             return {"ok": True, "kind": "indicator",
                     "metrics": {i["id"]: i["name"] for i in cfg["indicators"]

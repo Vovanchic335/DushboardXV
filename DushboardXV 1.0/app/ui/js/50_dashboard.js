@@ -2,6 +2,7 @@
 const WTYPES = {   // как в app/config/models.py (Python всё равно перепроверяет)
   kpi:      {title: 'Показатель',            w: 3, h: 4,  min_w: 2, min_h: 3},
   progress: {title: 'Полосы прогресса',      w: 5, h: 6,  min_w: 3, min_h: 4},
+  vbar:     {title: 'Цилиндр прогресса',     w: 4, h: 8,  min_w: 3, min_h: 5},
   stages:   {title: 'Этапы',                 w: 5, h: 10, min_w: 3, min_h: 6},
   line:     {title: 'График-линия',          w: 7, h: 10, min_w: 4, min_h: 6},
   bars:     {title: 'Столбцы по категориям', w: 7, h: 10, min_w: 4, min_h: 6},
@@ -10,6 +11,8 @@ const WTYPES = {   // как в app/config/models.py (Python всё равно �
   columns:  {title: 'Столбчатая диаграмма',  w: 6, h: 10, min_w: 3, min_h: 6},
   gauge:    {title: 'Спидометр',             w: 4, h: 8,  min_w: 3, min_h: 5},
   pbar:     {title: 'Прогресс-бар',          w: 6, h: 4,  min_w: 3, min_h: 3},
+  fpy:      {title: 'FPY (брак, %)',         w: 4, h: 5,  min_w: 3, min_h: 4},
+  custom:   {title: 'Свой виджет',           w: 4, h: 6,  min_w: 2, min_h: 3},
 };
 const REFRESH_CHOICES = [[30, '30 сек'], [60, '1 мин'], [300, '5 мин'], [900, '15 мин']];
 let _refreshTimer = null, _rotateTimer = null;
@@ -382,12 +385,12 @@ function arrange(items, anchorId, patch) {
 function commitLayout(t, L) {
   t.widgets.forEach(w => { const p = L.get(w.id); if (p) { w.x = p.x; w.y = p.y; w.w = p.w; w.h = p.h; } });
 }
-function applyLayoutToDom(t) {
+function applyLayoutToDom(t, keepMetrics) {
   t.widgets.forEach(w => {
     const card = document.querySelector(`.card[data-id="${w.id}"]`);
     if (card) placeCard(card, w);
   });
-  gridMetrics();
+  if (!keepMetrics) gridMetrics();     // во время перетаскивания размер строк заморожен: иначе окно дёргается
 }
 function alignAll() {
   const t = curTab();
@@ -439,8 +442,9 @@ function startDrag(handle, card, w, mode) {
     card.classList.add('dragging');
     const onMove = ev => {
       const edge = content.getBoundingClientRect();
-      if (ev.clientY > edge.bottom - 40) content.scrollTop += 18;
-      else if (ev.clientY < edge.top + 40) content.scrollTop -= 18;
+      /* автоскролл: шаг зависит от того, насколько глубоко курсор у края (плавно, без рывков) */
+      if (ev.clientY > edge.bottom - 60) content.scrollTop += Math.min(26, 6 + (ev.clientY - (edge.bottom - 60)) / 3);
+      else if (ev.clientY < edge.top + 60) content.scrollTop -= Math.min(26, 6 + ((edge.top + 60) - ev.clientY) / 3);
       const dx = Math.round((ev.clientX - sx) / stepX);
       const dy = Math.round((ev.clientY - sy + (content.scrollTop - scroll0)) / stepY);
       const cand = {...orig};
@@ -455,7 +459,7 @@ function startDrag(handle, card, w, mode) {
       if (key === last) return;
       last = key;
       commitLayout(t, arrange(withSwap(snap, w.id, orig, cand, mode, cols), w.id, cand));
-      applyLayoutToDom(t);
+      applyLayoutToDom(t, true);
       moved = true;
     };
     const onUp = () => {
@@ -463,7 +467,7 @@ function startDrag(handle, card, w, mode) {
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
       card.classList.remove('dragging');
-      if (moved) saveConfigSoon();
+      if (moved) { gridMetrics(); saveConfigSoon(); }   // пересчёт сетки один раз, после отпускания
     };
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', onUp);

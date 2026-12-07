@@ -105,6 +105,66 @@ function sourceReport(r, email) {
 }
 
 /* ===================== Источники ===================== */
+/* Ручная таблица: правится как в Excel — ячейки, строки, столбцы */
+function openGridEditor(src, onSaved) {
+  let grid = (src.options && Array.isArray(src.options.grid) ? clone(src.options.grid) : []);
+  if (!grid.length) grid = [['Показатель', 'Значение'], ['', ''], ['', '']];
+  const cols = () => Math.max(1, ...grid.map(r => r.length));
+  const body = h('tbody', {});
+  const err = errLine();
+  const wrap = h('div', {class: 'sheet-wrap'});
+  const table = h('table', {class: 'sheet-t'}, h('thead', {}), body);
+  wrap.append(table);
+  const head = table.querySelector('thead');
+
+  function draw() {
+    const n = cols();
+    head.replaceChildren(h('tr', {}, h('th', {class: 'rn'}, '#'),
+      ...Array.from({length: n}, (_, c) => h('th', {}, String.fromCharCode(65 + (c % 26)) + (c >= 26 ? Math.floor(c / 26) : '')))));
+    body.replaceChildren(...grid.map((row, r) => h('tr', {},
+      h('th', {class: 'rn'}, r + 1),
+      ...Array.from({length: n}, (_, c) => {
+        const inp = h('input', {value: row[c] == null ? '' : row[c], 'aria-label': `Строка ${r + 1}, столбец ${c + 1}`});
+        inp.addEventListener('input', () => { while (grid[r].length <= c) grid[r].push(''); grid[r][c] = inp.value; });
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (r + 1 >= grid.length) { grid.push([]); draw(); }
+            body.querySelector(`tr:nth-child(${r + 2}) td:nth-child(${c + 1}) input`)?.focus();
+          }
+        });
+        return h('td', {}, inp);
+      }))));
+  }
+  draw();
+  const box = h('div', {class: 'modal', style: {height: 'min(760px, 92vh)'}},
+    h('div', {class: 'pane'},
+      h('h3', {}, 'Данные «' + (src.name || 'Ручной ввод') + '»'),
+      h('div', {class: 'hint', style: {marginBottom: '10px'}}, 'Пишите как в Excel: первая строка — заголовки. Числа программа распознаёт сама, проценты можно писать как «12,5%».'),
+      h('div', {class: 'sheet-ed'}, wrap,
+        h('div', {class: 'btns'},
+          h('button', {class: 'btn', onclick: () => { grid.push(new Array(cols()).fill('')); draw(); }}, icon('plus'), 'Строка'),
+          h('button', {class: 'btn', onclick: () => { grid.forEach(r => r.push('')); draw(); }}, icon('plus'), 'Столбец'),
+          h('button', {class: 'btn danger', onclick: () => { if (grid.length > 1) { grid.pop(); draw(); } }}, icon('trash'), 'Удалить строку'))),
+      err,
+      footer(h('button', {class: 'btn', onclick: closeOverlay}, 'Отмена'),
+        h('button', {class: 'btn primary', onclick: async () => {
+          const next = clone(S.cfg);
+          const tgt = next.sources.find(x => x.id === src.id);
+          if (!tgt) { err.textContent = 'Источник не найден'; return; }
+          tgt.options = {...(tgt.options || {}), grid: grid.map(r => r.map(c => String(c == null ? '' : c)))};
+          const r = await bridge.call('save_shared_config', next);
+          if (!r.ok) { err.textContent = r.error || 'Не удалось сохранить'; return; }
+          S.cfg = r.config;
+          src.options = {...(src.options || {}), grid};
+          closeOverlay();
+          toast('Данные сохранены', 'ok');
+          if (onSaved) onSaved();
+          S.data = {}; renderDashboard();
+        }}, 'Сохранить'))));
+  openOverlay(box);
+}
+
 function paneSources(pane, ctx) {
   const draft = clone(S.cfg.sources);
   const err = errLine();
@@ -121,6 +181,22 @@ function paneSources(pane, ctx) {
       if (s.type === 'demo') {
         return h('div', {class: 'sec-card'}, h('div', {class: 'sec-head'}, h('span', {class: 'badge soft'}, 'Встроенный'),
           h('div', {class: 'grow'}, 'Тестовые данные — для макета и обучения. Таблица не нужна.')));
+      }
+      if (s.type === 'manual') {
+        const name = textInput(s, 'name', 'Название', 80);
+        name.disabled = !canEdit;
+        const rows = ((s.options || {}).grid || []).length;
+        const del = h('button', {class: 'btn danger', title: 'Удалить источник', 'aria-label': 'Удалить источник', onclick: () => {
+          if (S.cfg.indicators.some(i => i.source === s.id) || S.cfg.tabs.some(t => t.widgets.some(w => w.source === s.id))) {
+            err.textContent = `Источник «${s.name}» используют показатели или виджеты. Сначала переключите их.`; return;
+          }
+          if (!del.dataset.armed) { del.dataset.armed = '1'; del.replaceChildren(icon('trash'), 'Точно удалить?'); return; }
+          draft.splice(draft.indexOf(s), 1); err.textContent = ''; draw();
+        }}, icon('trash'));
+        return h('div', {class: 'sec-card'},
+          h('div', {class: 'sec-head'}, h('span', {class: 'badge'}, 'Ручной ввод'), name, canEdit ? del : null),
+          h('div', {class: 'grow', style: {marginBottom: '8px'}}, rows ? `Заполнено строк: ${rows}` : 'Таблица пуста'),
+          h('div', {class: 'btns'}, h('button', {class: 'btn', onclick: () => openGridEditor(s, () => draw())}, icon('edit'), 'Открыть таблицу')));
       }
       const report = h('div', {});
       const url = textInput(s, 'url', 'Ссылка на Google-таблицу (скопируйте из браузера)', 500);
@@ -157,14 +233,16 @@ function paneSources(pane, ctx) {
   pane.append(h('h3', {}, 'Источники данных'),
     h('div', {class: 'hint', style: {marginBottom: '12px'}}, 'Откуда программа берёт цифры. Таблицу можно подключить без изменения программы: вставьте ссылку и выберите правило листа.'),
     list,
-    canEdit ? h('button', {class: 'btn', onclick: () => { draft.push({id: rid('src'), name: 'Новая таблица', type: 'sheets', url: '', rule: defaultRule(), options: {}}); draw(); }},
-      icon('plus'), 'Добавить таблицу') : null,
+    canEdit ? h('div', {class: 'btns'},
+      h('button', {class: 'btn', onclick: () => { draft.push({id: rid('src'), name: 'Новая таблица', type: 'sheets', url: '', rule: defaultRule(), options: {}}); draw(); }},
+        icon('plus'), 'Добавить таблицу'),
+      h('button', {class: 'btn', onclick: () => { draft.push({id: rid('src'), name: 'Ручные данные', type: 'manual', url: '', rule: defaultRule(), options: {grid: [['Показатель', 'Значение'], ['', '']]}}); draw(); }},
+        icon('edit'), 'Ручной ввод')) : null,
     err,
     canEdit ? footer(h('button', {class: 'btn primary', onclick: async () => {
       if (draft.some(s => !String(s.name).trim())) { err.textContent = 'У каждого источника должно быть название.'; return; }
       if (draft.some(s => s.type === 'sheets' && !String(s.url).trim())) { err.textContent = 'У каждой таблицы нужна ссылка.'; return; }
-      const next = clone(S.cfg); next.sources = draft.map(s => ({...s, name: String(s.name).trim(), url: String(s.url || '').trim()}));
-      const r = await bridge.call('save_shared_config', next);
+      const next = clone(S.cfg); next.sources = draft.map(s => ({...s, name: String(s.name).trim(), url: String(s.url || '').trim()}));      const r = await bridge.call('save_shared_config', next);
       if (!r.ok) { err.textContent = r.error || 'Не удалось сохранить'; return; }
       S.cfg = r.config; err.textContent = ''; ctx.markView(); toast('Источники сохранены', 'ok');
     }}, 'Сохранить')) : null);
@@ -181,7 +259,7 @@ function defaultInd(type, source) {
   if (type === 'pairs') return {...base, labels: '', values: '', totals: '', value_name: '', extra: [], exclude: [], skip_zero: false, sort: 'none', top: 0, max: null, dyn: defDyn()};
   if (type === 'series') return {...base, labels: '', series: [{name: 'Ряд 1', range: '', color: '', dashed: false, area: false}]};
   if (type === 'sheets_series') return {...base, range: '', agg: 'first', where: [], where_mode: 'all', dyn: defDyn(), digits: -1, cumulative: true,
-    label_mode: 'dates', fill_weeks: true, fact_name: 'Факт', plan: defPlan()};
+    label_mode: 'dates', group: 'week', fill_weeks: true, fact_name: 'Факт', plan: defPlan()};
   return {...base, range: '', header: true, columns: '', filters: [], sort: {col: '', dir: 'asc'}, viewer_filters: '', limit: 500};
 }
 
@@ -419,6 +497,8 @@ function paneIndicators(pane, ctx) {
         checkInput(ind, 'cumulative', 'Складывать нарастающим итогом (факт по неделям копится)'),
         grid2(field('Подписи по оси X', selInput(ind, 'label_mode', [['dates', 'Даты недели: 10.11 – 14.11'], ['number', 'Номер недели'], ['title', 'Название листа']])),
           field('Название линии факта', textInput(ind, 'fact_name', 'Факт', 40))),
+        field('Группировка точек', selInput(ind, 'group', [['week', 'По неделям'], ['month', 'По месяцам (удобно за год)']])),
+        h('div', {class: 'hint'}, 'Чтобы увидеть плавный график за год, выберите сверху период «Этот год» и группировку «По месяцам».'),
         checkInput(ind, 'fill_weeks', 'Показывать недели без листа (пустыми) до конца периода'),
         h('label', {class: 'chk'}, planOn, 'Нарисовать линию плана'), planBox);
     }
