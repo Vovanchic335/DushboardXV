@@ -39,6 +39,8 @@ METRICS = {
                 "employee_eff": "Эффективность сотрудника, %"},
     "gauge": {"dept_eff_g": "Эффективность отдела, %", "attendance_g": "% явки"},
     "pbar": {"plan_week_pct": "Выполнение плана недели, %", "plan_month_pct": "Выполнение плана месяца, %"},
+    "fpy": {"fpy_month": "FPY за месяц (брак, %)", "fpy_week": "FPY за неделю (брак, %)", "fpy_year": "FPY за год (брак, %)"},
+    "custom": {"custom_config": "Конфигурации (для своего виджета)", "custom_plan": "План месяца и недели"},
     "pie": {"pie_config": "Сдано по конфигурациям (доли)", "pie_absence": "Причины отсутствия (доли)",
             "pie_defects": "Причины брака (доли)"},
 }
@@ -95,6 +97,15 @@ class DemoProvider:
                     "plan_week_pct": (67.4, "9–13 ноября"), "plan_month_pct": (58.9, "ноябрь")}
             v, cap = demo.get(metric, (0, ""))
             return {"value": v, "unit": "%", "caption": cap}
+        if wtype == "fpy":
+            demo = {"fpy_month": (1.8, "ноябрь"), "fpy_week": (2.4, "9–13 ноября"), "fpy_year": (1.4, "с января")}
+            v, cap = demo.get(metric, (0, ""))
+            return {"value": v, "unit": "%", "caption": cap, "total": 412, "defects": round(412 * v / 100)}
+        if wtype == "custom":
+            if metric == "custom_plan":
+                return {"rows": [{"label": "План месяца", "value": 412, "total": 700},
+                                 {"label": "План недели", "value": 118, "total": 175}], "unit": "шт."}
+            return {"rows": [{"label": n, "value": a + b + c, "total": 100} for n, a, b, c in _CONFIGS], "unit": "шт."}
         if wtype == "progress":
             return {"rows": [
                 {"label": "План месяца", "value": 412, "total": 700},

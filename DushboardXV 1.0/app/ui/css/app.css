@@ -1,27 +1,32 @@
-/* ===== Тема. Цвета можно переопределять из настроек (палитра) ===== */
+/* ===== Тема «Чертёж»: тёмно-синий фон, тонкие рамки, инженерный шрифт ===== */
 :root{
   color-scheme:dark;
-  --bg:#0b1622; --panel:#11202e; --panel2:#17303f;
-  --text:#e6eef4; --muted:#8ba3b5; --faint:#6d8497;
-  --blue:#5fc6d0; --mint:#5fd3a5; --peach:#f0a478; --lav:#9aa5f0;
-  --ok:#5fd3a5; --bad:#e05260;
-  --line:rgba(150,195,215,.14); --track:rgba(150,195,215,.10); --hover:rgba(150,195,215,.09);
-  --shield:#33505f; --shadow:0 8px 24px rgba(3,8,14,.38); --gold:#f5c451;
+  --bg:#081521; --panel:#0c1f30; --panel2:#12304a;
+  --text:#dcebf4; --muted:#82a9c4; --faint:#5d84a0;
+  --blue:#6ecfdc; --mint:#63c9a2; --peach:#eab27f; --lav:#9fb0ef;
+  --ok:#63c9a2; --bad:#d8484f;
+  --line:rgba(140,190,220,.22); --track:rgba(140,190,220,.10); --hover:rgba(140,190,220,.09);
+  --shield:#33586f; --shadow:0 6px 18px rgba(2,8,16,.45); --gold:#f2c14e;
 }
 :root[data-mode=light]{
   color-scheme:light;
-  --bg:#eaf1f4; --panel:#ffffff; --panel2:#dde9ee;
-  --text:#15242e; --muted:#5b7486; --faint:#7e96a6;
-  --blue:#1f9aa6; --mint:#1fa87c; --peach:#d97a45; --lav:#6a6fd8;
-  --ok:#1fa87c; --bad:#d33f4e;
-  --line:rgba(20,30,60,.09); --track:rgba(20,30,60,.07); --hover:rgba(20,30,60,.06);
-  --shield:#c3cadb; --shadow:0 8px 24px rgba(40,60,110,.10); --gold:#b8860b;
+  --bg:#e8eef3; --panel:#ffffff; --panel2:#d9e5ee;
+  --text:#122434; --muted:#4f7085; --faint:#7591a6;
+  --blue:#1d94a6; --mint:#1c9c78; --peach:#cf7a41; --lav:#6470d4;
+  --ok:#1c9c78; --bad:#c33540;
+  --line:rgba(15,45,70,.16); --track:rgba(15,45,70,.08); --hover:rgba(15,45,70,.06);
+  --shield:#b3c4d4; --shadow:0 6px 18px rgba(30,60,90,.10); --gold:#b8860b;
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
-body{font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:14px;background:var(--bg);color:var(--text);
+body{font-family:'Bahnschrift','Segoe UI',system-ui,sans-serif;font-size:14px;background:var(--bg);color:var(--text);
   -webkit-font-smoothing:antialiased;overflow:hidden}
+/* чертёжная сетка на фоне (только тёмная тема без картинки-фона) */
+body:not(.has-bg):before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.5;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 39px,rgba(110,170,210,.05) 39px 40px),
+    repeating-linear-gradient(90deg,transparent 0 39px,rgba(110,170,210,.05) 39px 40px)}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -67,74 +72,76 @@ svg.ic{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;str
 /* ===== Главное окно ===== */
 .main{height:100vh;display:flex;flex-direction:column}
 .top{display:grid;grid-template-columns:auto 1fr auto;align-items:start;padding:16px 24px 4px;flex:none;gap:12px}
-.tabs{justify-self:center;display:flex;gap:6px;background:var(--panel);padding:5px;border-radius:999px;margin-top:3px;align-items:center}
-.tab{padding:9px 20px;border-radius:999px;font-size:14px;color:var(--muted);font-weight:500;cursor:pointer;
+.tabs{justify-self:center;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:8px;margin-top:3px;align-items:center}
+.tab{padding:9px 18px;border-radius:5px;font-size:14px;color:var(--muted);font-weight:500;cursor:pointer;letter-spacing:.02em;
   display:flex;align-items:center;gap:8px;white-space:nowrap;user-select:none}
 .tab:hover{color:var(--text)}
-.tab.on{background:color-mix(in srgb,var(--blue) 17%,transparent);color:color-mix(in srgb,var(--blue) 70%,var(--text))}
-.tab .tab-edit{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;color:inherit;opacity:.8}
+.tab.on{background:color-mix(in srgb,var(--blue) 20%,transparent);color:color-mix(in srgb,var(--blue) 75%,var(--text))}
+.tab .tab-edit{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:inherit;opacity:.8}
 .tab .tab-edit:hover{background:var(--hover);opacity:1}
-.tab-add{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--muted)}
+.tab-add{width:34px;height:34px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
 .tab-add:hover{background:var(--hover);color:var(--text)}
 .ctl{display:flex;justify-content:flex-end;gap:10px;margin-top:3px}
-.pill{height:38px;padding:0 15px;border-radius:12px;background:var(--panel);display:flex;align-items:center;gap:8px;
+.pill{height:38px;padding:0 15px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:8px;
   font-size:13.5px;font-weight:500;color:var(--text);white-space:nowrap}
 button.pill:hover{background:var(--panel2)}
 .pill.tag{background:color-mix(in srgb,var(--peach) 13%,transparent);color:var(--peach);font-size:12.5px}
 .pill.role{color:var(--muted)}
 .pill.on{background:color-mix(in srgb,var(--blue) 22%,transparent);color:color-mix(in srgb,var(--blue) 70%,var(--text))}
 .pill.icon{padding:0;width:38px;justify-content:center}
-.content{flex:1;min-height:0;overflow:auto;padding:14px 24px 24px}
+.content{flex:1;min-height:0;overflow:auto;padding:14px 24px 24px;scrollbar-gutter:stable;overscroll-behavior:contain}
 .grid{display:grid;grid-template-columns:repeat(var(--cols,12),minmax(0,1fr));grid-template-rows:repeat(var(--n,24),var(--rh,24px));
   gap:16px;position:relative}
 .empty{grid-column:1/-1;grid-row:1/-1;display:grid;place-items:center;color:var(--muted);text-align:center;line-height:1.6}
 
 /* ===== Карточки и виджеты ===== */
-.card{--fs:calc(var(--fg,1)*var(--wfs,1));--fsn:calc(var(--fg,1)*var(--wfsn,1));background:var(--panel);border:1px solid rgba(150,195,215,.16);border-radius:14px;
-  padding:18px 20px;position:relative;
+.card{--fs:calc(var(--fg,1)*var(--wfs,1));--fsn:calc(var(--fg,1)*var(--wfsn,1));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 96%,white),var(--panel) 60%);
+  border:1px solid var(--line);border-radius:6px;
+  padding:16px 18px;position:relative;
   display:flex;flex-direction:column;min-width:0;min-height:0}
-.card.w-kpi{border-radius:16px;padding:16px 20px}
+.card.w-kpi{border-radius:6px;padding:16px 18px}
 .wb{display:flex;flex-direction:column;flex:1;min-height:0}
-.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;min-height:28px;gap:12px}
-.ct{font-size:calc(15px*var(--fs,1));font-weight:600}
+.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;min-height:26px;gap:12px}
+.ct{font-size:calc(16px*var(--fs,1));font-weight:600;letter-spacing:.01em}
 .sub{font-size:calc(12.5px*var(--fs,1));color:var(--muted)}
-.k-l{font-size:calc(13.5px*var(--fs,1));color:var(--muted);font-weight:500;display:flex;align-items:center;gap:8px}
-.k-l i{width:8px;height:8px;border-radius:50%;flex:none}
-.k-c{position:absolute;right:20px;top:18px;font-size:calc(12px*var(--fs,1));color:var(--faint)}
-.k-n{font-size:calc(35px*var(--fsn,1));font-weight:620;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.k-n small{font-size:calc(17px*var(--fsn,1));color:var(--muted);font-weight:500;margin-left:4px;letter-spacing:0}
+.k-l{font-size:calc(14px*var(--fs,1));color:var(--muted);font-weight:500;display:flex;align-items:center;gap:8px}
+.k-l i{width:8px;height:8px;border-radius:1px;flex:none}
+.k-c{position:absolute;right:18px;top:16px;font-size:calc(12px*var(--fs,1));color:var(--faint)}
+.k-n{font-size:calc(40px*var(--fsn,1));font-weight:600;letter-spacing:.01em;margin-top:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.k-n small{font-size:calc(18px*var(--fsn,1));color:var(--muted);font-weight:500;margin-left:5px;letter-spacing:0}
 .pr{margin-top:6px}.pr+.pr{margin-top:16px}
 .pr .t{display:flex;justify-content:space-between;align-items:baseline;font-size:calc(13.5px*var(--fs,1));color:var(--muted);margin-bottom:8px;gap:8px}
 .pr .t b{font-size:calc(15px*var(--fs,1));color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
-.trk{height:14px;border-radius:8px;background:var(--track);overflow:hidden}
-.fill{height:100%;border-radius:8px;transition:width .4s ease}
+.trk{height:14px;border-radius:2px;background:var(--track);overflow:hidden}
+.fill{height:100%;border-radius:2px;transition:width .4s ease}
 .stages{display:flex;flex-direction:column;flex:1;justify-content:space-around;min-height:0}
 .st{display:grid;grid-template-columns:26px minmax(90px,172px) 1fr 40px;align-items:center;min-height:30px;position:relative}
-.st .d{width:11px;height:11px;border-radius:50%;position:relative;z-index:1;box-shadow:0 0 0 4px color-mix(in srgb,var(--panel) 97%,white)}
+.st .d{width:11px;height:11px;border-radius:2px;position:relative;z-index:1;box-shadow:0 0 0 4px color-mix(in srgb,var(--panel) 97%,white)}
 .st:not(:last-child) .d:after{content:"";position:absolute;left:4.5px;top:15px;width:2px;height:calc(100% + 18px);background:var(--line)}
 .st .nm{font-size:calc(13.5px*var(--fs,1));font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st .v{text-align:right;font-weight:600;font-size:calc(15px*var(--fs,1));font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.chip{display:flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;font-size:calc(12.5px*var(--fs,1));background:var(--track);
+.chip{display:flex;gap:8px;align-items:center;padding:5px 12px;border-radius:4px;font-size:calc(12.5px*var(--fs,1));background:var(--track);
   font-weight:500;cursor:pointer;color:var(--text)}
-.chip i{width:9px;height:9px;border-radius:50%}
+.chip i{width:9px;height:9px;border-radius:1px}
 .chip.off{background:transparent;box-shadow:0 0 0 1px var(--line) inset;color:var(--muted)}
 .chip.off i{background:transparent!important;box-shadow:0 0 0 1.5px currentColor inset}
 .rows{display:flex;flex-direction:column;flex:1;justify-content:space-around;min-height:0;gap:6px;overflow:auto}
 .rows>.row{flex:none;min-height:22px}
 .row{display:grid;grid-template-columns:minmax(100px,min(320px,40%)) 1fr 46px;align-items:center;gap:14px;font-size:calc(13px*var(--fs,1))}
 .row .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .tk{height:16px;border-radius:8px;background:var(--track)}
-.row .in{height:100%;display:flex;border-radius:8px;overflow:hidden;gap:2px;transition:width .4s ease}
+.row .tk{height:16px;border-radius:2px;background:var(--track)}
+.row .in{height:100%;display:flex;border-radius:2px;overflow:hidden;gap:1px;transition:width .4s ease}
 .row .tt{text-align:right;font-weight:600;font-size:calc(14px*var(--fs,1));font-variant-numeric:tabular-nums}
 .leg{display:flex;gap:16px;font-size:calc(12.5px*var(--fs,1));color:var(--muted);flex-wrap:wrap}
 .leg span{display:flex;align-items:center;gap:7px}
 .chartbox{flex:1;min-height:0;position:relative}
 .chartbox svg{display:block}
-.tip{position:absolute;pointer-events:none;background:color-mix(in srgb,var(--panel2) 92%,white);border-radius:12px;padding:9px 13px;
+.tip{position:absolute;pointer-events:none;background:color-mix(in srgb,var(--panel2) 92%,white);border-radius:6px;padding:9px 13px;
   font-size:calc(12.5px*var(--fs,1));line-height:1.55;box-shadow:0 8px 22px rgba(0,0,0,.3);white-space:nowrap;z-index:2}
 .tip .th{color:var(--muted);font-size:calc(11.5px*var(--fs,1));margin-bottom:2px}
-.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.tip i{display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:7px}
 .tbl{width:100%;border-collapse:collapse;font-size:calc(13.5px*var(--fs,1))}
 .tbl-wrap{flex:1;min-height:0;overflow:auto}
 .tbl th{position:sticky;top:0;background:color-mix(in srgb,var(--panel) 93%,white);text-align:left;color:var(--muted);font-weight:500;
@@ -466,3 +473,55 @@ textarea.inp{height:auto;min-height:74px;padding:10px 12px;resize:vertical;font-
 .pk-cellv{font-size:12.5px;color:var(--muted);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .step>.sh{flex-wrap:wrap}
 .step>.sh small{flex-basis:100%;margin:-4px 0 0 34px;line-height:1.4}
+
+/* ===== v0.7: стиль «Чертёж» — вертикальные цилиндры прогресса ===== */
+.vb{flex:1;min-height:0;display:flex;gap:10px;align-items:stretch;overflow:hidden}
+.vb-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative}
+.vb-cap{font-size:calc(12px*var(--fs,1));color:var(--muted);text-align:center;line-height:1.3;min-height:2.6em;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.vb-body{flex:1;min-height:0;display:flex;width:100%;justify-content:center;gap:4px;position:relative}
+.vb-scale{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:calc(11px*var(--fs,1));
+  color:var(--faint);font-variant-numeric:tabular-nums;padding:1px 0;flex:none}
+.vb-scale i{width:5px;height:1px;background:var(--line);margin-right:-4px}
+.vb-col{position:relative;width:clamp(26px,46%,56px);background:var(--track);border-radius:3px;overflow:visible}
+.vb-fill{position:absolute;left:0;right:0;bottom:0;border-radius:3px;background:var(--blue);transition:height .5s ease;min-height:2px}
+.vb-arrow{position:absolute;display:flex;align-items:center;gap:5px;transform:translateY(50%);pointer-events:none;white-space:nowrap}
+.vb-arrow .ar{width:0;height:0;border:7px solid transparent;border-left-color:var(--text);border-right:0}
+.vb-arrow b{font-size:calc(17px*var(--fsn,1));font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.vb-foot{font-size:calc(12.5px*var(--fs,1));color:var(--muted);text-align:center;line-height:1.55;font-variant-numeric:tabular-nums;flex:none}
+.vb-foot b{color:var(--text);font-weight:600}
+
+/* FPY: кольцо + крупный процент */
+.fpy{flex:1;min-height:0;display:flex;align-items:center;gap:16px}
+.fpy .ring{position:relative;flex:none;height:100%;max-height:100%;aspect-ratio:1/1;max-width:46%}
+.fpy .ring svg{width:100%;height:100%;display:block}
+.fpy .ring .pc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.fpy .ring .pc b{font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.fpy .ring .pc small{font-size:calc(11.5px*var(--fs,1));color:var(--muted)}
+.fpy-side{flex:1;min-width:0}
+.fpy-big{font-size:calc(38px*var(--fsn,1));font-weight:700;letter-spacing:.01em;line-height:1.05;font-variant-numeric:tabular-nums}
+.fpy-big small{font-size:calc(18px*var(--fsn,1));color:var(--muted);margin-left:3px;font-weight:600}
+
+/* конструктор своего виджета */
+.cust{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.cust-blk{border-radius:4px;padding:10px 12px;background:var(--track);display:flex;flex-direction:column;gap:4px}
+.cust-blk.t{font-size:calc(15px*var(--fs,1));color:var(--text);background:transparent;padding:2px 0}
+.cust-blk.v{background:transparent;padding:0}
+.cust-blk .cv{font-size:calc(34px*var(--fsn,1));font-weight:700;font-variant-numeric:tabular-nums;line-height:1.05}
+.cust-blk .cv small{font-size:calc(16px*var(--fsn,1));color:var(--muted);margin-left:4px;font-weight:500}
+.cust-blk .cl{font-size:calc(12.5px*var(--fs,1));color:var(--muted)}
+.cust-bar{height:calc(16px*var(--fs,1));border-radius:3px;background:var(--track);overflow:hidden}
+.cust-bar i{display:block;height:100%;border-radius:3px}
+.cust-ed{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;margin-bottom:6px}
+.cust-ed .inp{background:var(--bg)}
+
+/* редактор ручных данных (как в таблице) */
+.sheet-ed{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.sheet-wrap{flex:1;min-height:0;overflow:auto;border-radius:6px;background:var(--bg);box-shadow:0 0 0 1px var(--line) inset}
+.sheet-t{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.sheet-t th{position:sticky;top:0;z-index:1;background:var(--panel2);color:var(--muted);font-weight:600;font-size:12px;padding:4px 8px;min-width:96px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sheet-t th.rn{left:0;z-index:2;min-width:40px;text-align:center}
+.sheet-t td{padding:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sheet-t td input{width:100%;min-width:96px;border:0;background:transparent;padding:6px 8px;outline:none;font:inherit;color:inherit}
+.sheet-t td input:focus{background:color-mix(in srgb,var(--blue) 16%,transparent);box-shadow:0 0 0 2px var(--blue) inset}
+.sheet-t tr:hover td input{background:color-mix(in srgb,var(--text) 4%,transparent)}

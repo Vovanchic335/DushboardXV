@@ -26,8 +26,8 @@ from .sheets import SheetsClient, parse_sheet_url
 
 IND_TYPES = {"value": "Одно число", "calc": "Вычисление по формуле", "pairs": "Подписи и значения", "series": "График по ряду",
              "sheets_series": "Ряд по листам (недели)", "table": "Таблица"}
-WIDGET_FOR = {"value": ["kpi", "gauge", "pbar"], "calc": ["kpi", "gauge", "pbar"],
-              "pairs": ["bars", "columns", "progress", "stages", "pie"],
+WIDGET_FOR = {"value": ["kpi", "gauge", "pbar", "fpy", "custom"], "calc": ["kpi", "gauge", "pbar", "fpy", "custom"],
+              "pairs": ["bars", "columns", "progress", "stages", "pie", "vbar", "custom"],
               "series": ["line"], "sheets_series": ["line"], "table": ["table"]}
 IND_FOR_WIDGET: dict[str, list[str]] = {}
 for _t, _ws in WIDGET_FOR.items():
@@ -281,6 +281,7 @@ def clean_indicator(raw, source_ids: list[str], seen: set[str]) -> dict | None:
     if t == "sheets_series":
         pl = raw.get("plan") if isinstance(raw.get("plan"), dict) else {}
         ind.update(cumulative=raw.get("cumulative") is not False, label_mode=raw.get("label_mode") if raw.get("label_mode") in LABEL_MODES else "dates",
+                   group=raw.get("group") if raw.get("group") in ("week", "month") else "week",
                    fill_weeks=raw.get("fill_weeks") is not False, fact_name=_s(raw.get("fact_name"), 40) or "Факт",
                    plan={"on": bool(pl.get("on")), "mode": pl.get("mode") if pl.get("mode") in ("cell", "value", "indicator") else "cell",
                          "range": _s(pl.get("range"), 40), "value": _num_or_none(pl.get("value")), "indicator": _s(pl.get("indicator"), 60),
@@ -586,6 +587,16 @@ def _client_of(client):
     return client() if callable(client) else client
 
 
+MANUAL_SHEET = "Ввод"
+
+
+def _manual_resolved(source: dict) -> Resolved:
+    """Ручной источник: данные лежат в настройках как обычная таблица (строки × столбцы)."""
+    grid = (source.get("options") or {}).get("grid") or []
+    rows = [[("" if c is None else str(c)) for c in row] for row in grid if isinstance(row, list)]
+    return Resolved([MANUAL_SHEET], [(MANUAL_SHEET, rows)])
+
+
 def run_indicator(ind: dict, source: dict | None, client, today: dt.date | None = None, period: Period | None = None,
                   cfg: dict | None = None, _stack: tuple[str, ...] = ()) -> dict:
     """Читает таблицу и считает показатель. Возвращает {"type", "sheets", "data", "warnings", "used"}; data зависит от типа."""
@@ -603,7 +614,7 @@ def run_indicator(ind: dict, source: dict | None, client, today: dt.date | None 
         rule = ind.get("rule")
         if t == "sheets_series" and not rule and (source.get("rule") or {}).get("mode") != "period":
             rule = {"mode": "period", "unit": "auto", "follow": True}
-        res = resolve(source, rule, _client_of(client), today, period)
+        res = _manual_resolved(source) if source.get("type") == "manual" else resolve(source, rule, _client_of(client), today, period)
         sheets = res.sheets
         if t == "value":
             data = _run_value(ind, res, ctx)
@@ -840,15 +851,38 @@ def _run_sheets_series(ind, res, ctx: Ctx, source, today):
                 d += dt.timedelta(days=7)
             items.sort(key=lambda i: i["per"][0])
     labels, vals, run, seen = [], [], 0.0, False
-    for i in items:
-        labels.append(_fmt_week(i["per"][0], i["per"][1], ind["label_mode"], i["title"]) if i["per"] else i["title"])
-        if i["v"] is None:
-            vals.append(None)
-            if i["grid"] is not None:
-                warn.append(f"На листе «{i['title']}» нет числа")
-        else:
-            run = run + i["v"] if ind["cumulative"] else i["v"]
-            vals.append(_num_out(run))
+    grouped = ind.get("group") == "month" and bool(items) and all(i["per"] for i in items)
+    if grouped:
+        # за год удобнее смотреть по месяцам: недельные числа складываются в месячные
+        buckets: dict[tuple[int, int], dict] = {}
+        order: list[tuple[int, int]] = []
+        for i in items:
+            key = (i["per"][0].year, i["per"][0].month)
+            if key not in buckets:
+                buckets[key] = {"v": None, "title": i["title"], "per": (i["per"][0], i["per"][1])}
+                order.append(key)
+            b = buckets[key]
+            if i["v"] is not None:
+                b["v"] = i["v"] if b["v"] is None else b["v"] + i["v"]
+        items = [{"title": buckets[k]["title"], "v": buckets[k]["v"], "per": buckets[k]["per"], "grid": None} for k in order]
+        for i in items:
+            d0 = i["per"][0]
+            labels.append(f"{MONTHS_SHORT[d0.month - 1]} {d0.year}")
+            if i["v"] is None:
+                vals.append(None)
+            else:
+                run = run + i["v"] if ind["cumulative"] else i["v"]
+                vals.append(_num_out(run))
+    if not grouped:
+        for i in items:
+            labels.append(_fmt_week(i["per"][0], i["per"][1], ind["label_mode"], i["title"]) if i["per"] else i["title"])
+            if i["v"] is None:
+                vals.append(None)
+                if i["grid"] is not None:
+                    warn.append(f"На листе «{i['title']}» нет числа")
+            else:
+                run = run + i["v"] if ind["cumulative"] else i["v"]
+                vals.append(_num_out(run))
     series = [{"name": ind["fact_name"] + (", нарастающим" if ind["cumulative"] else ""), "values": vals, "color": "mint", "dashed": False, "area": True}]
     pl = ind["plan"]
     if pl["on"]:
@@ -951,13 +985,17 @@ def _run_table(ind, res, warn):
 # ---------- под виджет ----------
 def shape(wtype: str, ind: dict, out: dict) -> dict:
     d = out["data"]
-    if wtype in ("kpi", "gauge", "pbar"):
+    if wtype in ("kpi", "gauge", "pbar", "fpy", "custom"):
         return d
     if wtype in ("bars", "columns"):
         cats = d["categories"]
         return {"categories": cats, "unit": d["unit"], **({"max": d["max"]} if d["max"] else {}),
                 "rows": [{"label": r["label"], "values": {c: (r["vals"][i] or 0) for i, c in enumerate(cats)}} for r in d["rows"]]}
     if wtype == "progress":
+        top = d["max"] or 100
+        return {"rows": [{"label": r["label"], "value": r["vals"][0] or 0, "total": r["total"] if r["total"] is not None else top}
+                         for r in d["rows"]]}
+    if wtype == "vbar":
         top = d["max"] or 100
         return {"rows": [{"label": r["label"], "value": r["vals"][0] or 0, "total": r["total"] if r["total"] is not None else top}
                          for r in d["rows"]]}

@@ -1,10 +1,11 @@
 'use strict';
 /* ===== Утилиты ===== */
 const COLS = 12;
-const ACCENTS = ['blue', 'mint', 'peach', 'lav'];
-const ACCENT_NAMES = {blue: 'Синий', mint: 'Мятный', peach: 'Персиковый', lav: 'Сиреневый'};
+const ACCENTS = ['blue', 'bad', 'gold', 'lav', 'mint', 'peach'];
+const ACCENT_NAMES = {blue: 'Голубой', bad: 'Красный', gold: 'Золотой', lav: 'Сиреневый', mint: 'Мятный', peach: 'Персиковый'};
 const FONT_STEPS = [70, 80, 90, 100, 115, 130, 150, 175, 200, 240];
-const CAT_COLORS = ['blue', 'peach', 'lav', 'mint'];
+const CAT_COLORS = ['blue', 'bad', 'peach', 'lav', 'mint'];
+const PIE_COLORS = ['blue', 'peach', 'lav', 'mint', 'gold', 'bad'];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 

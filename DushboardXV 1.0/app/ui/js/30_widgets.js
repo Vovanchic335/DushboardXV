@@ -5,6 +5,14 @@ const WIDGETS = {};
 
 const accentOf = (w, fb) => (w.style && w.style.accent) || fb;
 const cvar = a => `var(--${a})`;
+/* Свой цвет виджета: один цвет или градиент из двух, заданных ползунками RGB */
+function wfill(w, fb) {
+  const s = w.style || {};
+  if (s.c1 && s.c2 && s.grad) return `linear-gradient(${s.angle == null ? 90 : s.angle}deg, ${s.c1}, ${s.c2})`;
+  if (s.c1) return s.c1;
+  return cvar(accentOf(w, fb));
+}
+const wplain = (w, fb) => (w.style && w.style.c1) || cvar(accentOf(w, fb));
 const head = (w, right) => h('div', {class: 'ch'}, h('div', {class: 'ct'}, w.title), right || null);
 const othersOf = a => ACCENTS.filter(x => x !== a);
 const FSX = w => (((w.style && w.style.fs) || 100) / 100) * ((((S.personal && S.personal.font) || 100)) / 100);
@@ -29,7 +37,7 @@ function scaleColor(f, inv) {
 }
 const gradCss = inv => { const c = inv ? ['ok', 'peach', 'bad'] : ['bad', 'peach', 'ok']; return `linear-gradient(90deg, ${c.map(k => hexNow(k)).join(', ')})`; };
 const numOr = (v, d) => (v === null || v === undefined || v === '' || Number.isNaN(+v)) ? d : +v;
-const grad = a => `linear-gradient(90deg, ${cvar(a)}, color-mix(in srgb, ${cvar(a)} 68%, white))`;
+const grad = a => cvar(a);   /* стиль «Чертёж»: плоские цвета без градиента */
 
 /* ---- Показатель ---- */
 WIDGETS.kpi = {
@@ -37,7 +45,7 @@ WIDGETS.kpi = {
     const a = accentOf(w, 'blue');
     const col = ruleColor((w.params || {}).rules, d.value);
     return [
-      h('div', {class: 'k-l'}, h('i', {style: {background: cvar(a)}}), w.title),
+      h('div', {class: 'k-l'}, h('i', {style: {background: wfill(w, 'blue')}}), w.title),
       d.caption ? h('div', {class: 'k-c'}, d.caption) : null,
       h('div', {class: 'k-n', style: col ? {color: col} : {}}, fmtNum(d.value), d.unit ? h('small', {}, d.unit) : null),
     ];
@@ -54,9 +62,103 @@ WIDGETS.progress = {
       const c = cols[i % cols.length];
       return h('div', {class: 'pr'},
         h('div', {class: 't'}, h('span', {}, `${r.label} · ${fmtNum(r.value)} из ${fmtNum(r.total)}`), h('b', {}, pct + '%')),
-        h('div', {class: 'trk'}, h('div', {class: 'fill', style: {width: clamp(pct, 0, 100) + '%', background: grad(c)}})));
+        h('div', {class: 'trk'}, h('div', {class: 'fill', style: {width: clamp(pct, 0, 100) + '%', background: i === 0 ? wfill(w, 'blue') : grad(c)}})));
     });
     return [head(w), ...rows];
+  },
+};
+
+/* ---- Вертикальные цилиндры выполнения плана: шкала 0–100% и стрелка с процентом (эталон) ---- */
+WIDGETS.vbar = {
+  render(w, d) {
+    const a = accentOf(w, 'blue');
+    const items = d.rows.map(r => {
+      const pct = r.total ? clamp(Math.round(r.value / r.total * 100), 0, 100) : 0;
+      const scale = h('div', {class: 'vb-scale'}, h('span', {}, '100%'), h('span', {}, '0%'));
+      const col = h('div', {class: 'vb-col'},
+        h('div', {class: 'vb-fill', style: {height: pct + '%', background: wfill(w, 'blue')}}),
+        h('div', {class: 'vb-arrow', style: {bottom: pct + '%', left: 'calc(100% + 4px)'}},
+          h('span', {class: 'ar'}), h('b', {}, pct + '%')));
+      return h('div', {class: 'vb-item'},
+        r.label ? h('div', {class: 'vb-cap', title: r.label}, r.label) : null,
+        h('div', {class: 'vb-body'}, scale, col),
+        h('div', {class: 'vb-foot'}, 'План: ', h('b', {}, fmtNum(r.total)), h('br'), 'Факт: ', h('b', {}, fmtNum(r.value))));
+    });
+    return [head(w), h('div', {class: 'vb'}, items)];
+  },
+};
+
+/* ---- FPY: доля брака от всего выпуска (First Pass Yield) ---- */
+WIDGETS.fpy = {
+  render(w, d) {
+    const v = d.value;                                  // % брака
+    const ok = v == null ? null : clamp(100 - v, 0, 100);
+    const total = d.total, defects = d.defects;
+    const R = 40, C = 2 * Math.PI * R;
+    const share = ok == null ? 0 : ok / 100;
+    const ring = h('div', {class: 'ring'});
+    ring.innerHTML = `<svg viewBox="0 0 100 100" role="img" aria-label="${esc(w.title)}">
+      <circle cx="50" cy="50" r="${R}" fill="none" stroke-width="10" style="stroke:var(--track)"/>
+      <circle cx="50" cy="50" r="${R}" fill="none" stroke-width="10" style="stroke:${cvar('ok')}"
+        stroke-dasharray="${(C * share).toFixed(2)} ${(C * (1 - share)).toFixed(2)}" stroke-dashoffset="0"
+        transform="rotate(-90 50 50)" stroke-linecap="round"/></svg>`;
+    ring.append(h('div', {class: 'pc'}, h('b', {style: {fontSize: 'calc(20px*var(--fsn,1))'}}, v == null ? '—' : fmtNum(v) + '%'),
+      h('small', {}, 'брак')));
+    const col = ruleColor((w.params || {}).rules, v);
+    return [head(w, d.caption ? h('div', {class: 'sub'}, d.caption) : null),
+      h('div', {class: 'fpy'},
+        ring,
+        h('div', {class: 'fpy-side'},
+          h('div', {class: 'fpy-big', style: col ? {color: col} : {}}, ok == null ? '—' : fmtNum(ok), h('small', {}, '%')),
+          h('div', {class: 'sub'}, 'годных с первого предъявления'),
+          defects != null && total ? h('div', {class: 'sub', style: {marginTop: '6px'}}, `брак ${fmtNum(defects)} из ${fmtNum(total)} шт.`) : null))];
+  },
+};
+
+/* ---- Свой виджет: набор блоков, которые собирает пользователь ---- */
+WIDGETS.custom = {
+  render(w, d) {
+    const p = w.params || {};
+    const blocks = Array.isArray(p.blocks) ? p.blocks : [];
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const val = d.value;
+    const unit = d.unit || p.unit || '';
+    const max = numOr(p.max, 100), min = numOr(p.min, 0);
+    if (!blocks.length) return [head(w), h('div', {class: 'sub', style: {padding: '12px 0'}}, 'Откройте настройку виджета и добавьте блоки: текст, число, полосу.')];
+    const nodes = blocks.map(b => {
+      const k = b.kind || 'text';
+      const row = b.idx != null && rows[+b.idx] ? rows[+b.idx] : null;
+      /* строка данных бывает двух видов: {value,total} или {values:{категория: число}} */
+      const rowVal = row ? (row.value != null ? row.value : (row.values ? Object.values(row.values).reduce((s, x) => s + (+x || 0), 0) : 0)) : null;
+      const rowTotal = row && row.total ? row.total : null;
+      const v = rowVal != null ? rowVal : val;
+      const total = rowTotal != null ? rowTotal : (Array.isArray(d.categories) && d.max ? d.max : max);
+      const col = b.color && b.color.startsWith('#') ? b.color : wfill(w, 'blue');
+      const label = b.label || (row && row.label) || '';
+      if (k === 'text') return h('div', {class: 'cust-blk t'}, b.text || label || w.title);
+      if (k === 'value') return h('div', {class: 'cust-blk v'},
+        label ? h('div', {class: 'cl'}, label) : null,
+        h('div', {class: 'cv', style: {color: col}}, v == null ? '—' : fmtNum(v), (b.unit || unit) ? h('small', {}, b.unit || unit) : null));
+      if (k === 'bar') {
+        const pct = total ? clamp(v / total * 100, 0, 100) : 0;
+        return h('div', {class: 'cust-blk'},
+          h('div', {class: 'cl'}, label, ' ', h('b', {style: {color: 'var(--text)'}}, pct.toFixed(0) + '%')),
+          h('div', {class: 'cust-bar'}, h('i', {style: {width: pct + '%', background: col}})));
+      }
+      if (k === 'ring') {
+        const pct = total ? clamp(v / total * 100, 0, 100) : clamp((v - min) / ((max - min) || 1) * 100, 0, 100);
+        const C = 2 * Math.PI * 34;
+        const box = h('div', {class: 'ring', style: {height: '104px', position: 'relative'}});
+        box.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" fill="none" stroke-width="9" style="stroke:var(--track)"/>
+          <circle cx="50" cy="50" r="34" fill="none" stroke-width="9" style="stroke:${col}" stroke-linecap="round"
+            stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/></svg>`;
+        box.append(h('div', {class: 'pc', style: {position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700}}, pct.toFixed(0) + '%'));
+        return h('div', {class: 'cust-blk', style: {alignItems: 'center'}}, label ? h('div', {class: 'cl'}, label) : null, box);
+      }
+      return h('div', {class: 'cust-blk'}, label ? h('div', {class: 'cl'}, label) : null,
+        h('div', {style: {fontSize: 'calc(15px*var(--fs,1))'}}, b.text || ''));
+    });
+    return [head(w, d.caption ? h('div', {class: 'sub'}, d.caption) : null), h('div', {class: 'cust'}, nodes)];
   },
 };
 
@@ -69,7 +171,7 @@ WIDGETS.stages = {
     const a = accentOf(w, 'blue'), b = a === 'mint' ? 'blue' : 'mint';
     const rows = d.stages.map((s, i) => {
       const p = n > 1 ? Math.round(i / (n - 1) * 100) : 0;
-      const color = `color-mix(in srgb, ${cvar(a)} ${100 - p}%, ${cvar(b)} ${p}%)`;
+      const color = i === 0 && (w.style || {}).c1 ? wfill(w, 'blue') : `color-mix(in srgb, ${cvar(a)} ${100 - p}%, ${cvar(b)} ${p}%)`;
       return h('div', {class: 'st'},
         h('div', {class: 'd', style: {background: color}}),
         h('div', {class: 'nm', title: s.name}, s.name),
@@ -90,10 +192,24 @@ function niceScale(max) {
   return {step, max: Math.ceil(max / step - 1e-9) * step};
 }
 
+/* Плавная кривая через точки (Catmull-Rom → кубические Безье) */
+function smoothPath(pts) {
+  if (pts.length < 3) return pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
 function drawLine(box, d, fv = 1) {
   const W = box.clientWidth, H = box.clientHeight;
   if (W < 80 || H < 60) return;
-  const L = Math.round(44 * fv), R = 14, T = 10, B = Math.round(28 * fv), pw = W - L - R, ph = H - T - B, n = d.labels.length;
+  const yTitle = d.unit ? d.unit + (d.unit.includes(',') || d.unit.length < 4 ? '' : '') : '';
+  const L = Math.round((yTitle ? 58 : 44) * fv), R = 16, T = 12, B = Math.round(30 * fv), pw = W - L - R, ph = H - T - B, n = d.labels.length;
   const all = d.series.flatMap(s => s.values.filter(v => v != null));
   const {step, max: ym} = niceScale(Math.max(...all, 1));
   const X = i => L + (i + 0.5) * pw / n, Y = v => T + ph * (1 - v / ym);
@@ -102,9 +218,11 @@ function drawLine(box, d, fv = 1) {
   s += '<defs>' + d.series.map((sr, k) => sr.area
     ? `<linearGradient id="${gid}_${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${cvar(sr.color || 'mint')};stop-opacity:.28"/><stop offset="1" style="stop-color:${cvar(sr.color || 'mint')};stop-opacity:0"/></linearGradient>` : '').join('') + '</defs>';
   for (let v = 0; v <= ym + 1e-9; v += step) {
-    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)"/>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)" stroke-width="${v === 0 ? 1.4 : 1}" ${v === 0 ? '' : 'stroke-dasharray="2 5"'}/>`;
     s += `<text x="${L - 10}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" style="fill:var(--faint)">${fmtNum(v)}</text>`;
   }
+  s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${Y(0).toFixed(1)}" style="stroke:var(--line);stroke-width:1.4"/>`;
+  if (yTitle) s += `<text x="${14 * fv}" y="${(T + ph / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 ${14 * fv} ${(T + ph / 2).toFixed(1)})" style="fill:var(--muted);font-size:${(12.5 * fv).toFixed(1)}px">${esc(yTitle)}</text>`;
   const skip = Math.max(1, Math.ceil((d.labels.some(x => String(x).length > 7) ? 100 : 64) * fv * n / pw));
   d.labels.forEach((lb, i) => {
     if (i % skip === 0) s += `<text x="${X(i).toFixed(1)}" y="${H - 6 * fv}" text-anchor="middle" style="fill:var(--muted)">${esc(lb)}</text>`;
@@ -117,15 +235,17 @@ function drawLine(box, d, fv = 1) {
     sr.values.forEach((v, i) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([i, v]); });
     if (cur.length) segs.push(cur);
     segs.forEach(seg => {
-      const pts = seg.map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+      const xy = seg.map(([i, v]) => [X(i), Y(v)]);
+      const path = smoothPath(xy);
       if (sr.area && seg.length > 1) {
-        s += `<path d="M${X(seg[0][0]).toFixed(1)},${Y(0).toFixed(1)} ${seg.map(([i, v]) => `L${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')} L${X(seg[seg.length - 1][0]).toFixed(1)},${Y(0).toFixed(1)} Z" fill="url(#${gid}_${k})"/>`;
+        s += `<path d="${path} L${xy[xy.length - 1][0].toFixed(1)},${Y(0).toFixed(1)} L${xy[0][0].toFixed(1)},${Y(0).toFixed(1)} Z" fill="url(#${gid}_${k})"/>`;
       }
-      s += `<polyline points="${pts}" fill="none" style="stroke:${col}" stroke-width="${sr.dashed ? 2 : 2.6}" ${sr.dashed ? 'stroke-dasharray="6 6"' : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
-      seg.forEach(([i, v]) => {
-        s += sr.dashed
-          ? `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3" style="fill:${col}"/>`
-          : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" style="fill:var(--panel);stroke:${col}" stroke-width="2.2"/>`;
+      s += `<path d="${path}" fill="none" style="stroke:${col}" stroke-width="${sr.dashed ? 2 : 3.2}" ${sr.dashed ? 'stroke-dasharray="7 8"' : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      /* точки только на концах линии, как в эталоне */
+      [0, seg.length - 1].forEach(j => {
+        const [i, v] = seg[j];
+        const gold = sr.dashed && j === seg.length - 1;
+        s += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${sr.dashed ? 3.6 : 4.6}" style="fill:${gold ? 'var(--gold)' : col}"/>`;
       });
     });
   });
@@ -167,7 +287,7 @@ WIDGETS.bars = {
     const all = d.categories;
     const wanted = ctx.cats || (w.params && w.params.categories) || all;
     const active = all.filter(c => wanted.includes(c));
-    const colorOf = i => cvar(all.length === 1 ? accentOf(w, CAT_COLORS[0]) : CAT_COLORS[i % CAT_COLORS.length]);
+    const colorOf = i => all.length === 1 ? wfill(w, CAT_COLORS[0]) : cvar(CAT_COLORS[i % CAT_COLORS.length]);
     const chips = all.length > 1 ? h('div', {class: 'chips'}, all.map((c, i) => {
       const on = active.includes(c);
       return h('button', {class: 'chip' + (on ? '' : ' off'), title: on ? 'Скрыть' : 'Показать', onclick: () => {
@@ -190,7 +310,7 @@ WIDGETS.bars = {
 };
 
 /* ---- Круговая диаграмма (кольцо) ---- */
-const pieColor = i => i < ACCENTS.length ? cvar(ACCENTS[i]) : `color-mix(in srgb, ${cvar(ACCENTS[i % ACCENTS.length])} ${i < 8 ? 55 : 30}%, var(--text))`;
+const pieColor = i => i < PIE_COLORS.length ? cvar(PIE_COLORS[i]) : `color-mix(in srgb, ${cvar(PIE_COLORS[i % PIE_COLORS.length])} ${i < 2 * PIE_COLORS.length ? 55 : 30}%, var(--text))`;
 WIDGETS.pie = {
   render(w, d) {
     const sl = (d.slices || []).filter(x => x.value > 0);
@@ -274,9 +394,10 @@ function drawColumns(box, d, o) {
   const bw = Math.max(3, Math.min(54, gw * 0.72 / k)), Y = v => T + ph * (1 - Math.min(v, ym) / ym);
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="font-family:inherit;font-size:${(12 * fv).toFixed(1)}px">`;
   for (let v = 0; v <= ym + 1e-9; v += step) {
-    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)"/>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" style="stroke:var(--line)" stroke-width="${v === 0 ? 1.4 : 1}" ${v === 0 ? '' : 'stroke-dasharray="2 5"'}/>`;
     s += `<text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" style="fill:var(--faint)">${fmtNum(v)}</text>`;
   }
+  s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${Y(0).toFixed(1)}" style="stroke:var(--line);stroke-width:1.4"/>`;
   const maxCh = Math.max(3, Math.floor(gw / (6.4 * fv)));
   rows.forEach((r, i) => {
     const gx = L + i * gw + gw / 2;
@@ -288,7 +409,7 @@ function drawColumns(box, d, o) {
         const v = r.values[c] || 0;
         if (v <= 0) return;
         const y1 = Y(acc + v), y0 = Y(acc);
-        s += `<rect class="col" data-i="${i}" x="${(gx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y0 - y1).toFixed(1)}" rx="${Math.min(5, bw / 4)}" style="fill:${o.colorOf(c)}"/>`;
+        s += `<rect class="col" data-i="${i}" x="${(gx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y0 - y1).toFixed(1)}" rx="1.5" style="fill:${o.colorOf(c)}"/>`;
         acc += v;
       });
       if (bw >= 20 * fv && totals[i] > 0) s += `<text x="${gx.toFixed(1)}" y="${(Y(totals[i]) - 6).toFixed(1)}" text-anchor="middle" style="fill:var(--text);font-weight:600">${fmtNum(totals[i])}</text>`;
@@ -296,11 +417,17 @@ function drawColumns(box, d, o) {
       act.forEach((c, j) => {
         const v = r.values[c] || 0, x = gx - (bw * k) / 2 + j * bw;
         const y1 = Y(v);
-        s += `<rect class="col" data-i="${i}" x="${(x + 1).toFixed(1)}" y="${y1.toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${Math.max(v > 0 ? 1 : 0, Y(0) - y1).toFixed(1)}" rx="${Math.min(5, bw / 4)}" style="fill:${o.colorOf(c)}"/>`;
+        s += `<rect class="col" data-i="${i}" x="${(x + 1).toFixed(1)}" y="${y1.toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${Math.max(v > 0 ? 1 : 0, Y(0) - y1).toFixed(1)}" rx="1.5" style="fill:${o.colorOf(c)}"/>`;
         if (bw >= 22 * fv && v > 0) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y1 - 6).toFixed(1)}" text-anchor="middle" style="fill:var(--text);font-weight:600">${fmtNum(v)}</text>`;
       });
     }
   });
+  /* пунктир среднего уровня — как линия порога на эталоне */
+  const avg = totals.reduce((a, b) => a + b, 0) / n;
+  if (avg > 0 && n > 1) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(Math.min(avg, ym)).toFixed(1)}" y2="${Y(Math.min(avg, ym)).toFixed(1)}" style="stroke:var(--muted)" stroke-width="1.3" stroke-dasharray="6 5"/>`;
+    s += `<text x="${W - R}" y="${(Y(Math.min(avg, ym)) - 5).toFixed(1)}" text-anchor="end" style="fill:var(--muted);font-size:${(10.5 * fv).toFixed(1)}px">среднее ${fmtNum(Math.round(avg))}</text>`;
+  }
   s += '</svg>';
   box.innerHTML = s;
   const tip = h('div', {class: 'tip', style: {display: 'none'}});
@@ -326,7 +453,7 @@ WIDGETS.columns = {
     const all = d.categories;
     const wanted = ctx.cats || (w.params && w.params.categories) || all;
     const active = all.filter(c => wanted.includes(c));
-    const colorOf = c => cvar(all.length === 1 ? accentOf(w, CAT_COLORS[0]) : CAT_COLORS[all.indexOf(c) % CAT_COLORS.length]);
+    const colorOf = c => all.length === 1 ? wfill(w, CAT_COLORS[0]) : cvar(CAT_COLORS[all.indexOf(c) % CAT_COLORS.length]);
     const chips = all.length > 1 ? h('div', {class: 'chips'}, all.map(c => {
       const on = active.includes(c);
       return h('button', {class: 'chip' + (on ? '' : ' off'), title: on ? 'Скрыть' : 'Показать', onclick: () => {

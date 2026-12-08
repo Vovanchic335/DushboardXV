@@ -103,6 +103,7 @@ function screenMessage(kind, r) {
     h('div', {class: 'ico', style: {background: bg, color: fg}}, icon(d.ic, 'ic big')),
     h('h2', {}, d.title),
     h('p', {class: 'lead'}, d.text),
+    r.detail ? h('p', {class: 'lead', style: {fontSize: '13.5px', marginTop: '-4px'}}, r.detail) : null,
     r.code && kind !== 'update_required' ? h('div', {class: 'code'}, 'Код: ' + r.code) : h('div', {class: 'code'}),
     d.buttons.map(([label, primary, fn]) => h('button', {class: 'opt sm' + (primary ? ' on' : ''), onclick: fn}, label)),
     note));
