@@ -502,6 +502,30 @@ textarea.inp{height:auto;min-height:74px;padding:10px 12px;resize:vertical;font-
 .fpy-big{font-size:calc(38px*var(--fsn,1));font-weight:700;letter-spacing:.01em;line-height:1.05;font-variant-numeric:tabular-nums}
 .fpy-big small{font-size:calc(18px*var(--fsn,1));color:var(--muted);margin-left:3px;font-weight:600}
 
+/* горизонтальные полосы: значение и красный остаток */
+.hbs{flex:1;min-height:0;display:flex;flex-direction:column;gap:calc(9px*var(--fs,1));justify-content:center;overflow:auto}
+.hb{display:grid;grid-template-columns:minmax(72px,26%) 1fr auto;gap:10px;align-items:center}
+.hb .lb{font-size:calc(12.5px*var(--fs,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb .trk{display:flex;height:calc(14px*var(--fs,1));border-radius:3px;background:var(--track);overflow:hidden}
+.hb .fill{height:100%;border-radius:3px;background:var(--blue);transition:width .45s ease}
+.hb .rest{height:100%;background:color-mix(in srgb,var(--bad) 55%,transparent)}
+.hb .tt{font-size:calc(13px*var(--fsn,1));font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb .tt small{color:var(--muted);font-weight:500}
+
+/* эффективность: крупное число + мини-гистограмма */
+.eff{flex:1;min-height:0;display:flex;gap:14px;align-items:stretch}
+.eff-main{display:flex;flex-direction:column;justify-content:center;flex:none;min-width:96px}
+.eff-big{font-size:calc(40px*var(--fsn,1));font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.eff-big small{font-size:calc(16px*var(--fsn,1));color:var(--muted);margin-left:4px;font-weight:600}
+.eff-sub{font-size:calc(12.5px*var(--fs,1));color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.eff-pct{font-size:calc(13px*var(--fs,1));color:var(--muted);margin-top:6px}
+.eff-pct b{font-size:calc(18px*var(--fsn,1));color:var(--text)}
+.eff-mini{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center;overflow:hidden}
+.eff-row{display:grid;grid-template-columns:minmax(48px,34%) 1fr;gap:8px;align-items:center}
+.eff-row .lb{font-size:calc(11.5px*var(--fs,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eff-row .trk{height:calc(9px*var(--fs,1));border-radius:2px;background:var(--track);overflow:hidden}
+.eff-row .fill{height:100%;border-radius:2px;background:var(--blue)}
+
 /* конструктор своего виджета */
 .cust{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:auto}
 .cust-blk{border-radius:4px;padding:10px 12px;background:var(--track);display:flex;flex-direction:column;gap:4px}

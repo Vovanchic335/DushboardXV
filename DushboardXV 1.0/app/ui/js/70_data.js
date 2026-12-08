@@ -11,7 +11,8 @@ const RULE_HINTS = {
 };
 const UNIT_OPTS = [['day', 'день'], ['week', 'неделя'], ['month', 'месяц'], ['year', 'год']];
 const PERIOD_AUTO = ['auto', 'как выбрано вверху'];
-const IND_TYPES = [['value', 'Одно число'], ['calc', 'Вычисление по формуле'], ['pairs', 'Подписи и значения'], ['series', 'График по ряду'], ['sheets_series', 'План / факт по неделям'], ['table', 'Таблица']];
+const IND_TYPES = [['value', 'Одно число'], ['calc', 'Вычисление по формуле'], ['pairs', 'Подписи и значения'], ['series', 'График по ряду'], ['sheets_series', 'План / факт по неделям'], ['table', 'Таблица'],
+  ['counts', 'Количество по подписям'], ['planfact', 'План и факт']];
 const IND_HINT = {
   value: 'Одна цифра: ячейка или итог по диапазону, можно с условиями и «плавающей» колонкой по дате. Для виджетов «Показатель», «Шкала», «Прогресс».',
   calc: 'Число, посчитанное по формуле из других показателей: проценты, «если», «и», «или». Для «Показателя», «Шкалы», «Прогресса».',
@@ -19,6 +20,8 @@ const IND_HINT = {
   series: 'Подписи оси и один или несколько рядов. Для «Графика-линии».',
   sheets_series: 'Число с каждого листа-недели, факт нарастающим итогом и линия плана. Для «Графика-линии».',
   table: 'Диапазон как таблица, с фильтрами и сортировкой. Для виджета «Таблица».',
+  counts: 'Считает, сколько раз встречается каждое значение (статусы, причины) или суммирует числа по подписям (модификации).',
+  planfact: 'Две ячейки одного листа: план и факт. Для «Цилиндров», «Эффективности» и процента выполнения.',
 };
 const AGG_OPTS = [['first', 'Первое число'], ['last', 'Последнее число'], ['sum', 'Сумма'], ['avg', 'Среднее'], ['min', 'Минимум'], ['max', 'Максимум'],
   ['count', 'Количество (заполненных / подходящих под условия)'], ['distinct', 'Сколько разных значений']];
@@ -257,6 +260,8 @@ function defaultInd(type, source) {
   if (type === 'value') return {...base, range: '', agg: 'first', where: [], where_mode: 'all', dyn: defDyn(), digits: -1};
   if (type === 'calc') return {...base, source: '', formula: '', vars: [], digits: -1};
   if (type === 'pairs') return {...base, labels: '', values: '', totals: '', value_name: '', extra: [], exclude: [], skip_zero: false, sort: 'none', top: 0, max: null, dyn: defDyn()};
+  if (type === 'counts') return {...base, values: '', labels: '', value_name: 'Количество', exclude: [], sort: 'desc', top: 0, max: null, dyn: defDyn()};
+  if (type === 'planfact') return {...base, label: 'План', plan: '', fact: '', plan_agg: 'first', fact_agg: 'first', digits: -1};
   if (type === 'series') return {...base, labels: '', series: [{name: 'Ряд 1', range: '', color: '', dashed: false, area: false}]};
   if (type === 'sheets_series') return {...base, range: '', agg: 'first', where: [], where_mode: 'all', dyn: defDyn(), digits: -1, cumulative: true,
     label_mode: 'dates', group: 'week', fill_weeks: true, fact_name: 'Факт', plan: defPlan()};
@@ -279,6 +284,10 @@ const RECIPES = [
   {t: 'План и факт по неделям (линия)', d: 'С каждого листа-недели берётся число; факт копится нарастающим итогом, план — ровная линия.',
     make: s => ({...defaultInd('sheets_series', s), name: 'Прогресс плана месяца', agg: 'sum'})},
   {t: 'Подписи и значения', d: 'Столбец названий и столбец чисел: для столбцов, полос прогресса, этапов, круга.', make: s => defaultInd('pairs', s)},
+  {t: 'План и факт (цилиндры)', d: 'Две ячейки: план и факт. Процент выполнения, полосы и «Эффективность».',
+    make: s => ({...defaultInd('planfact', s), name: 'Прогресс месяца', unit: 'шт.'})},
+  {t: 'Сколько по подписям', d: 'Считает вхождения статусов или суммирует количество по модификациям.',
+    make: s => ({...defaultInd('counts', s), name: 'Количество по подписям'})},
   {t: 'График по ряду', d: 'Одна или несколько строк чисел на одной оси подписей.', make: s => defaultInd('series', s)},
   {t: 'Таблица', d: 'Кусок листа как таблица с фильтрами, сортировкой и поиском.', make: s => defaultInd('table', s)},
 ];
@@ -317,6 +326,10 @@ function explainInd(ind) {
     out.push('.');
   } else if (ind.type === 'pairs') {
     out.push('Подписи — ', b(ind.labels || '…'), ', значения — ', b(ind.values || '…'), '.', ...dyn());
+  } else if (ind.type === 'counts') {
+    out.push('Считаем по ', b(ind.values || '…'), ind.labels ? [' с подписями из ', b(ind.labels)] : [], ': числа суммируются, текст — считается по вхождениям.', ...dyn());
+  } else if (ind.type === 'planfact') {
+    out.push('План — ', b(ind.plan || '…'), ', факт — ', b(ind.fact || '…'), '.');
   } else if (ind.type === 'series') {
     out.push('Ось — ', b(ind.labels || '…'), '; ряды: ', ind.series.map(s => `${s.name} (${s.range || '…'})`).join(', '), '.');
   } else {
@@ -442,7 +455,7 @@ function paneIndicators(pane, ctx) {
       Object.assign(ind, defaultInd(typeSel.value, keep.source), keep, {type: typeSel.value});
       draw();
     });
-    const units = ['value', 'calc', 'pairs', 'series', 'sheets_series'].includes(ind.type);
+    const units = ['value', 'calc', 'pairs', 'series', 'sheets_series', 'counts', 'planfact'].includes(ind.type);
     step('Что показываем', IND_HINT[ind.type], field('Название', name),
       grid2(field('Тип', typeSel), units ? field('Единица', textInput(ind, 'unit', 'шт., %, ч', 20)) : null),
       numOnly(ind) ? field('Подпись в углу', textInput(ind, 'caption', 'Пусто — название листа', 60)) : null);
@@ -553,6 +566,25 @@ function paneIndicators(pane, ctx) {
         grid2(field('Полная длина полосы', numInput(ind, 'max', 0, 1000000), 'Пусто — по самому большому. Для процентов — 100'), checkInput(ind, 'skip_zero', 'Скрывать строки с нулями')));
       step('Динамика по дате', 'Необязательно', dynBlock('колонку / строку'));
     }
+    if (ind.type === 'counts') {
+      const excl = h('input', {class: 'inp', value: (ind.exclude || []).join(', '), placeholder: 'Итого, Пусто'});
+      excl.addEventListener('input', () => { ind.exclude = excl.value.split(',').map(x => x.trim()).filter(Boolean); });
+      step('Что считаем', 'Числа складываются, текст считается по вхождениям',
+        addr('Значения', ind, 'values', 'Столбец чисел (сложить) или текста (посчитать вхождения): N6:N42.'),
+        addr('Подписи', ind, 'labels', 'Необязательно: столбец названий для каждой строки, например C6:C42.'),
+        grid2(field('Название значения', textInput(ind, 'value_name', 'Например: Собрано'), field('Единица', textInput(ind, 'unit', 'шт.', 20)))),
+        field('Не показывать подписи', excl, 'Через запятую.'),
+        grid2(field('Сортировка', selInput(ind, 'sort', [['none', 'Как в таблице'], ['desc', 'Большие сверху'], ['asc', 'Малые сверху']])), field('Только первые', numInput(ind, 'top', 0, 200), '0 — все')),
+        field('Полная длина полосы', numInput(ind, 'max', 0, 1000000), 'Пусто — по самому большому числу.'));
+      step('Динамика по дате', 'Необязательно', dynBlock('колонку / строку'));
+    }
+    if (ind.type === 'planfact') {
+      step('План и факт', 'Две ячейки одного листа',
+        addr('План', ind, 'plan', 'Например, план месяца: данные!I2', {ph: 'Например: I2', single: true}),
+        addr('Факт', ind, 'fact', 'Например, факт месяца: данные!J2', {ph: 'Например: J2', single: true}),
+        grid2(field('Как считать план', selInput(ind, 'plan_agg', AGG_OPTS)), field('Как считать факт', selInput(ind, 'fact_agg', AGG_OPTS))),
+        grid2(field('Подпись', textInput(ind, 'label', 'План', 40)), digitsField()));
+    }
     if (ind.type === 'series') {
       const rows = h('div', {});
       const dr = () => { rows.replaceChildren(...ind.series.map((s, k) => h('div', {class: 'sec-card tight'},
@@ -646,7 +678,12 @@ function previewOf(r) {
   const d = r.data, warn = (r.warnings || []).map(w => h('div', {class: 'warn-t'}, w));
   let body;
   if (r.type === 'value' || r.type === 'calc') body = h('div', {class: 'pv-num'}, d.value == null ? '—' : fmtNum(d.value), d.unit ? h('small', {}, d.unit) : null);
-  else if (r.type === 'pairs') {
+  else if (r.type === 'planfact') {
+    const pct = d.plan ? Math.round(d.fact / d.plan * 1000) / 10 : null;
+    body = h('div', {class: 'pv-num'}, d.fact == null ? '—' : fmtNum(d.fact), d.unit ? h('small', {}, d.unit) : null,
+      h('div', {class: 'hint'}, `план: ${d.plan == null ? '—' : fmtNum(d.plan)}${d.unit ? ' ' + d.unit : ''}${pct == null ? '' : ` · ${pct}%`}`));
+  }
+  else if (r.type === 'pairs' || r.type === 'counts') {
     const tot = d.rows.some(x => x.total != null);
     body = h('div', {class: 'tbl-wrap pvw'}, h('table', {class: 'tbl pv'}, h('thead', {}, h('tr', {}, h('th', {}, 'Подпись'), d.categories.map(c => h('th', {}, c)), tot ? h('th', {}, 'Итог') : null)),
       h('tbody', {}, d.rows.slice(0, 40).map(x => h('tr', {}, h('td', {}, x.label), x.vals.map(v => h('td', {}, fmtNum(v))), tot ? h('td', {}, fmtNum(x.total)) : null)))));

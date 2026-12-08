@@ -162,6 +162,53 @@ WIDGETS.custom = {
   },
 };
 
+/* ---- Горизонтальные полосы: собрано и красный остаток до нормы ---- */
+WIDGETS.hbars = {
+  render(w, d) {
+    const rows = d.rows || [];
+    const unit = d.unit ? ' ' + d.unit : '';
+    if (!rows.length) return [head(w), h('div', {class: 'sub', style: {padding: '12px 0'}}, 'Нет данных за выбранный период')];
+    const sum = rows.reduce((s, r) => s + (r.value || 0), 0);
+    const items = rows.map(r => {
+      const v = r.value || 0;
+      const has = r.total != null && r.total > 0;
+      const pct = has ? clamp(v / r.total * 100, 0, 100) : 100;
+      return h('div', {class: 'hb', title: has ? `${fmtNum(v)} из ${fmtNum(r.total)}` : fmtNum(v)},
+        h('div', {class: 'lb'}, r.label),
+        h('div', {class: 'trk'},
+          h('div', {class: 'fill', style: {width: pct + '%', background: wfill(w, 'blue')}}),
+          has && pct < 100 ? h('div', {class: 'rest', style: {width: (100 - pct) + '%'}}) : null),
+        h('div', {class: 'tt'}, fmtNum(v) + unit, has ? h('small', {}, ' / ' + fmtNum(r.total)) : null));
+    });
+    return [head(w, h('div', {class: 'sub'}, `всего ${fmtNum(sum)}${unit}`)), h('div', {class: 'hbs'}, items)];
+  },
+};
+
+/* ---- Эффективность: крупное число, процент и мини-гистограмма ---- */
+WIDGETS.eff = {
+  render(w, d) {
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const sumOf = k => rows.reduce((s, r) => s + (r[k] || 0), 0);
+    const hasTotal = d.total != null || (rows.length > 0 && rows.every(r => r.total != null));
+    const value = d.value != null ? d.value : sumOf('value');
+    const total = d.total != null ? d.total : (hasTotal ? sumOf('total') : null);
+    const pct = d.pct != null ? d.pct : (total ? Math.round(value / total * 1000) / 10 : null);
+    const unit = d.unit || '';
+    const col = ruleColor((w.params || {}).rules, pct);
+    const max = Math.max(...rows.map(r => r.value || 0), 1);
+    const bars = rows.slice(0, 8).map(r => h('div', {class: 'eff-row', title: `${r.label}: ${fmtNum(r.value)}`},
+      h('div', {class: 'lb'}, r.label),
+      h('div', {class: 'trk'}, h('div', {class: 'fill', style: {width: clamp((r.value || 0) / max * 100, 0, 100) + '%', background: wfill(w, 'blue')}}))));
+    return [head(w),
+      h('div', {class: 'eff'},
+        h('div', {class: 'eff-main'},
+          h('div', {class: 'eff-big', style: col ? {color: col} : {}}, fmtNum(value), unit ? h('small', {}, unit) : null),
+          total != null ? h('div', {class: 'eff-sub'}, `из ${fmtNum(total)}${unit ? ' ' + unit : ''}`) : null,
+          pct != null ? h('div', {class: 'eff-pct'}, h('b', {style: col ? {color: col} : {}}, fmtNum(pct) + '%'), ' плана') : null),
+        bars.length ? h('div', {class: 'eff-mini'}, bars) : null)];
+  },
+};
+
 /* ---- Этапы сборки ---- */
 WIDGETS.stages = {
   render(w, d) {

@@ -13,6 +13,8 @@ const WTYPES = {   // как в app/config/models.py (Python всё равно �
   pbar:     {title: 'Прогресс-бар',          w: 6, h: 4,  min_w: 3, min_h: 3},
   fpy:      {title: 'FPY (брак, %)',         w: 4, h: 5,  min_w: 3, min_h: 4},
   custom:   {title: 'Свой виджет',           w: 4, h: 6,  min_w: 2, min_h: 3},
+  hbars:    {title: 'Горизонтальные полосы', w: 6, h: 10, min_w: 3, min_h: 5},
+  eff:      {title: 'Эффективность',         w: 4, h: 6,  min_w: 2, min_h: 4},
 };
 const REFRESH_CHOICES = [[30, '30 сек'], [60, '1 мин'], [300, '5 мин'], [900, '15 мин']];
 let _refreshTimer = null, _rotateTimer = null;

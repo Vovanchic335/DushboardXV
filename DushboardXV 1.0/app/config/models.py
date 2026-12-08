@@ -18,7 +18,7 @@ MIN_COLS, MAX_COLS = 6, 48
 DEFAULT_ROWS = 24
 MIN_ROWS, MAX_ROWS = 12, 120
 MAX_Y = 400            # виджеты могут уходить ниже экрана: окно тогда прокручивается
-SCHEMA = 5
+SCHEMA = 6
 FS_MIN, FS_MAX = 60, 240          # размер шрифта виджета, % от обычного
 REFRESH_CHOICES = (30, 60, 300, 900)
 ROTATE_CHOICES = (0, 15, 30, 60, 120)
@@ -41,6 +41,8 @@ WIDGET_TYPES = {
     "pbar":     {"title": "Прогресс-бар",         "w": 6, "h": 4,  "min_w": 3, "min_h": 3},
     "fpy":      {"title": "FPY (брак, %)",        "w": 4, "h": 5,  "min_w": 3, "min_h": 4},
     "custom":   {"title": "Свой виджет",          "w": 4, "h": 6,  "min_w": 2, "min_h": 3},
+    "hbars":    {"title": "Горизонтальные полосы", "w": 6, "h": 10, "min_w": 3, "min_h": 5},
+    "eff":      {"title": "Эффективность",        "w": 4, "h": 6,  "min_w": 2, "min_h": 4},
 }
 RULE_OPS = ("gt", "ge", "lt", "le", "eq", "ne")
 RULE_COLORS = ("ok", "bad", "peach", "blue", "mint", "lav", "text")

@@ -229,7 +229,8 @@ def test_api_end_to_end(tmp_path):
     assert r["ok"], r
     d = api.get_widget_data(w["id"])
     assert d["ok"] and d["data"]["value"] == 6.5
-    assert api.list_metrics("kpi", "s")["metrics"] == {"i_ot": "Переработки"}
+    m = api.list_metrics("kpi", "s")["metrics"]
+    assert m["i_ot"] == "Переработки" and "i_p" not in m       # calc-показатели доступны в любом источнике
     assert api.list_metrics("bars", "s")["metrics"] == {"i_p": "По людям"}
     assert api.list_metrics("kpi", "demo")["kind"] == "metric"
     # тип показателя не подходит виджету

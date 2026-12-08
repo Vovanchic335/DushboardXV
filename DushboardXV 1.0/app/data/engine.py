@@ -25,9 +25,12 @@ from .rules import MONTHS_SHORT, Period, clean_rule, describe, period_of, pick_s
 from .sheets import SheetsClient, parse_sheet_url
 
 IND_TYPES = {"value": "Одно число", "calc": "Вычисление по формуле", "pairs": "Подписи и значения", "series": "График по ряду",
-             "sheets_series": "Ряд по листам (недели)", "table": "Таблица"}
-WIDGET_FOR = {"value": ["kpi", "gauge", "pbar", "fpy", "custom"], "calc": ["kpi", "gauge", "pbar", "fpy", "custom"],
-              "pairs": ["bars", "columns", "progress", "stages", "pie", "vbar", "custom"],
+             "sheets_series": "Ряд по листам (недели)", "table": "Таблица",
+             "counts": "Количество по подписям", "planfact": "План и факт"}
+WIDGET_FOR = {"value": ["kpi", "gauge", "pbar", "fpy", "custom", "eff"], "calc": ["kpi", "gauge", "pbar", "fpy", "custom", "eff"],
+              "pairs": ["bars", "columns", "progress", "stages", "pie", "vbar", "custom", "hbars", "eff"],
+              "counts": ["bars", "columns", "pie", "progress", "stages", "vbar", "custom", "hbars", "eff"],
+              "planfact": ["vbar", "progress", "pbar", "kpi", "gauge", "eff", "custom"],
               "series": ["line"], "sheets_series": ["line"], "table": ["table"]}
 IND_FOR_WIDGET: dict[str, list[str]] = {}
 for _t, _ws in WIDGET_FOR.items():
@@ -35,7 +38,7 @@ for _t, _ws in WIDGET_FOR.items():
         IND_FOR_WIDGET.setdefault(_w, []).append(_t)
 NUMERIC_TYPES = ("value", "calc")
 AGGS = {"first": "Первое", "last": "Последнее", "sum": "Сумма", "avg": "Среднее", "min": "Минимум", "max": "Максимум",
-        "count": "Количество", "distinct": "Сколько разных"}
+        "count": "Количество", "distinct": "Сколько разных", "sum_pos": "Сумма положительных", "sum_neg": "Сумма отрицательных"}
 SHEET_AGGS = {"sum": "Сумма по листам", "avg": "Среднее по листам", "min": "Минимум", "max": "Максимум",
               "last": "Последний лист", "first": "Первый лист"}
 OPS = {"eq": "равно", "ne": "не равно", "contains": "содержит", "not_contains": "не содержит", "in": "одно из",
@@ -278,6 +281,8 @@ def clean_indicator(raw, source_ids: list[str], seen: set[str]) -> dict | None:
         ind.update(range=_s(raw.get("range"), 400), agg=agg, where=where,
                    where_mode="any" if raw.get("where_mode") == "any" else "all", dyn=clean_dyn(raw.get("dyn")),
                    digits=_clamp_int(raw.get("digits"), -1, -1, 6))
+    if t == "value":                        # вторые числа того же листа: всего выпущено / сколько брака
+        ind.update(total=_s(raw.get("total"), 40), defects=_s(raw.get("defects"), 40))
     if t == "sheets_series":
         pl = raw.get("plan") if isinstance(raw.get("plan"), dict) else {}
         ind.update(cumulative=raw.get("cumulative") is not False, label_mode=raw.get("label_mode") if raw.get("label_mode") in LABEL_MODES else "dates",
@@ -301,9 +306,21 @@ def clean_indicator(raw, source_ids: list[str], seen: set[str]) -> dict | None:
         ind.update(labels=_s(raw.get("labels"), 400), values=_s(raw.get("values"), 400), totals=_s(raw.get("totals"), 40),
                    value_name=_s(raw.get("value_name"), 40), extra=extra, dyn=clean_dyn(raw.get("dyn")),
                    exclude=[_s(x, 60) for x in (raw.get("exclude") or []) if isinstance(x, str) and x.strip()][:30],
-                   skip_zero=bool(raw.get("skip_zero")),
+                   skip_zero=bool(raw.get("skip_zero")), join=bool(raw.get("join")),
                    sort=raw.get("sort") if raw.get("sort") in ("none", "asc", "desc") else "none",
+                   top=_clamp_int(raw.get("top"), 0, 0, 200), max=_num_or_none(raw.get("max")),
+                   max_range=_s(raw.get("max_range"), 40))
+    elif t == "counts":                     # сколько раз каждое значение встречается (статусы, причины, модификации)
+        ind.update(values=_s(raw.get("values"), 400), labels=_s(raw.get("labels"), 400), dyn=clean_dyn(raw.get("dyn")),
+                   value_name=_s(raw.get("value_name"), 40) or "Количество",
+                   exclude=[_s(x, 60) for x in (raw.get("exclude") or []) if isinstance(x, str) and x.strip()][:30],
+                   sort=raw.get("sort") if raw.get("sort") in ("none", "asc", "desc") else "desc",
                    top=_clamp_int(raw.get("top"), 0, 0, 200), max=_num_or_none(raw.get("max")))
+    elif t == "planfact":                   # два числа одного листа: план и факт (прогресс месяца/недели)
+        ind.update(label=_s(raw.get("label"), 40) or "План", plan=_s(raw.get("plan"), 40), fact=_s(raw.get("fact"), 40),
+                   plan_agg=raw.get("plan_agg") if raw.get("plan_agg") in AGGS else "first",
+                   fact_agg=raw.get("fact_agg") if raw.get("fact_agg") in AGGS else "first",
+                   digits=_clamp_int(raw.get("digits"), -1, -1, 6))
     elif t == "series":
         sr = []
         for e in (raw.get("series") or [])[:8] if isinstance(raw.get("series"), list) else []:
@@ -384,6 +401,15 @@ def check_indicator(ind: dict, cfg: dict | None = None) -> list[str]:
             need(f"ряд «{e['name']}»", e["range"], multi=True)
         if _dyn_on(ind.get("dyn")):
             errs += _check_dyn(ind["dyn"])
+    elif t == "counts":
+        need("значения", ind["values"], multi=True)
+        if ind["labels"]:
+            need("подписи", ind["labels"], multi=True)
+        if _dyn_on(ind.get("dyn")):
+            errs += _check_dyn(ind["dyn"])
+    elif t == "planfact":
+        need("ячейка плана", ind["plan"])
+        need("ячейка факта", ind["fact"])
     elif t == "series":
         need("подписи оси", ind["labels"], multi=True)
         if not ind["series"]:
@@ -620,6 +646,10 @@ def run_indicator(ind: dict, source: dict | None, client, today: dt.date | None 
             data = _run_value(ind, res, ctx)
         elif t == "pairs":
             data = _run_pairs(ind, res, ctx)
+        elif t == "counts":
+            data = _run_counts(ind, res, ctx)
+        elif t == "planfact":
+            data = _run_planfact(ind, res, ctx)
         elif t == "series":
             data = _run_series(ind, res, ctx)
         elif t == "sheets_series":
@@ -642,6 +672,12 @@ def _agg_numbers(vals: list[float], how: str) -> float | None:
     vals = [v for v in vals if v is not None]
     if not vals:
         return None
+    if how == "sum_pos":                     # переработки: считаются только часы сверх нормы
+        pos = [v for v in vals if v > 0]
+        return sum(pos) if pos else None
+    if how == "sum_neg":                     # отгулы: сколько часов отработано обратно (без знака)
+        neg = [v for v in vals if v < 0]
+        return abs(sum(neg)) if neg else None
     return {"sum": sum(vals), "avg": sum(vals) / len(vals), "min": min(vals), "max": max(vals),
             "first": vals[0], "last": vals[-1]}[how]
 
@@ -805,6 +841,57 @@ def _run_pairs(ind, res, ctx):
     if not rows:
         warn.append("Не нашёл ни одной строки с числами. Проверьте адреса подписей и значений.")
     return {"categories": cats, "rows": rows, "max": ind["max"], "unit": ind["unit"]}
+
+
+def _run_counts(ind, res, ctx):
+    """Сколько раз каждое значение встречается (статусы, причины) или сумма чисел по подписям (модификации)."""
+    warn = ctx.warn
+    tally: dict[str, float] = {}
+    order: list[str] = []
+    excl = {x.casefold() for x in ind["exclude"]}
+    for name, grid in res.grids:
+        vals, found = _col_values_dyn(grid, ind["values"], ind, ctx, name, None)
+        labels = [str(x).strip() for x in _col_values(grid, ind["labels"])] if ind["labels"] else []
+        if labels and len(labels) != len(vals):
+            warn.append(f"На листе «{name}»: подписей {len(labels)}, значений {len(vals)} — лишнее отброшено")
+        for i, v in enumerate(vals):
+            label = labels[i] if i < len(labels) else ""
+            if not label:
+                label = str(v).strip()
+            if not label or label.casefold() in excl:
+                continue
+            num = to_number(v)
+            if num is None:
+                if not str(v).strip():
+                    continue
+                num = 1.0                  # текстовая метка — считаем вхождения
+            if label not in tally:
+                order.append(label)
+                tally[label] = 0.0
+            tally[label] += num
+    rows = [{"label": lb, "vals": [tally[lb]], "total": None} for lb in order]
+    if ind["sort"] != "none":
+        rows.sort(key=lambda r: (r["vals"][0] is None, r["vals"][0] or 0), reverse=ind["sort"] == "desc")
+    if ind["top"]:
+        rows = rows[:ind["top"]]
+    if not rows:
+        warn.append("Не нашёл ни одного значения. Проверьте адреса.")
+    return {"categories": [ind["value_name"] or "Количество"], "rows": rows, "max": ind["max"], "unit": ind["unit"]}
+
+
+def _run_planfact(ind, res, ctx):
+    """План и факт из двух ячеек одного листа — для цилиндров прогресса месяца и недели."""
+    name, grid = res.grids[-1]
+    plan = _value_of_grid({"range": ind["plan"], "agg": ind["plan_agg"], "where": [], "where_mode": "all", "dyn": None},
+                          name, grid, ctx)
+    fact = _value_of_grid({"range": ind["fact"], "agg": ind["fact_agg"], "where": [], "where_mode": "all", "dyn": None},
+                          name, grid, ctx)
+    if plan is None:
+        ctx.warn.append(f"В {ind['plan']} нет числа плана")
+    if fact is None:
+        ctx.warn.append(f"В {ind['fact']} нет числа факта")
+    return {"plan": _num_out(plan, ind["digits"]), "fact": _num_out(fact, ind["digits"]),
+            "name": ind["label"], "unit": ind["unit"], "caption": name if len(res.grids) == 1 else None}
 
 
 def _run_series(ind, res, ctx):
@@ -985,6 +1072,17 @@ def _run_table(ind, res, warn):
 # ---------- под виджет ----------
 def shape(wtype: str, ind: dict, out: dict) -> dict:
     d = out["data"]
+    if ind["type"] == "planfact":                 # план и факт: цилиндры, полосы, проценты
+        plan, fact = d.get("plan"), d.get("fact")
+        pct = round(fact / plan * 100, 1) if plan and fact is not None else None
+        if wtype in ("vbar", "progress"):
+            return {"rows": [{"label": d.get("name") or "План", "value": fact or 0, "total": plan or 0}], "unit": d.get("unit")}
+        if wtype == "eff":
+            return {"value": fact, "total": plan, "pct": pct, "label": d.get("name"), "unit": d.get("unit")}
+        cap = d.get("caption") or ""
+        if fact is not None and plan:
+            cap = f"{fact:g} из {plan:g}" + (f" · {cap}" if cap else "")
+        return {"value": pct, "unit": "%", "caption": cap}
     if wtype in ("kpi", "gauge", "pbar", "fpy", "custom"):
         return d
     if wtype in ("bars", "columns"):
@@ -999,6 +1097,13 @@ def shape(wtype: str, ind: dict, out: dict) -> dict:
         top = d["max"] or 100
         return {"rows": [{"label": r["label"], "value": r["vals"][0] or 0, "total": r["total"] if r["total"] is not None else top}
                          for r in d["rows"]]}
+    if wtype == "hbars":                          # горизонтальные полосы: значение и красный остаток до нормы
+        return {"rows": [{"label": r["label"], "value": r["vals"][0] or 0, "total": r["total"]} for r in d["rows"]],
+                "unit": d.get("unit")}
+    if wtype == "eff":                            # эффективность: крупное число и мини-гистограмма по строкам
+        if "rows" not in d:                       # показатель — одно число: только крупное значение
+            return d
+        return {"rows": [{"label": r["label"], "value": r["vals"][0] or 0} for r in d["rows"]], "unit": d.get("unit")}
     if wtype == "pie":
         return {"slices": [{"label": r["label"], "value": r["vals"][0] or 0} for r in d["rows"] if (r["vals"][0] or 0) > 0],
                 "unit": d["unit"]}

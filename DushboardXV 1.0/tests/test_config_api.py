@@ -13,7 +13,7 @@ from app.constants import MAX_PASSWORD_FAILS
 # ---------- конфиг ----------
 def test_default_config_is_valid_and_stable():
     cfg = default_config()
-    assert [t["id"] for t in cfg["tabs"]] == ["total_main", "prod", "quality", "staff", "zru", "key"]
+    assert [t["id"] for t in cfg["tabs"]] == ["total_main", "prod", "quality", "staff", "repair", "zru", "key"]
     again = validate_config(cfg)
     assert again == cfg
     ids = [w["id"] for t in cfg["tabs"] for w in t["widgets"]]
@@ -153,13 +153,14 @@ def test_widget_data_and_not_ready_source(tmp_path):
     api, _ = make_api(tmp_path)
     api.boot()
     api.login_password("admin")
-    assert api.get_widget_data("kpi_week")["data"]["value"] == 118
+    assert api.get_widget_data("all_kpi_week")["data"]["value"] == 118
     assert api.get_widget_data("нет такого")["ok"] is False
     cfg = api.get_dashboard()["config"]
     cfg["sources"].append({"id": "s2", "name": "Недели", "type": "weekly_devices", "url": "https://x"})
     cfg["tabs"][1]["widgets"][0]["source"] = "s2"
+    cfg["tabs"][1]["widgets"][0]["query"] = {}                  # показатель не выбран
     api.save_shared_config(cfg)
-    r = api.get_widget_data("kpi_week")
+    r = api.get_widget_data(cfg["tabs"][1]["widgets"][0]["id"])
     assert r["ok"] is False and r["code"] == "E-NOIND"          # таблица подключена, но показатель не выбран
 
 
@@ -210,7 +211,7 @@ def test_upgrade_from_v1_renames_staff_tab(tmp_path):
     cfg = store.load_shared()
     staff = next(t for t in cfg["tabs"] if t["id"] == "staff")
     assert staff["title"] == "Сотрудники"
-    assert "bars_emp_eff" in [w["id"] for w in staff["widgets"]]
+    assert "s_bars_eff" in [w["id"] for w in staff["widgets"]]
 
 
 def test_upgrade_keeps_custom_staff_widgets(tmp_path):
@@ -229,6 +230,8 @@ def test_staff_tab_metrics_all_have_demo_data():
     from app.data.providers import DemoProvider
     for t in default_config()["tabs"]:
         for w in t["widgets"]:
+            if w["source"] != "demo":
+                continue
             data = DemoProvider().fetch(w)
             assert data, w["id"]
     assert DemoProvider().fetch({"type": "bars", "query": {"metric": "absence_reasons"}})["max"] == 100

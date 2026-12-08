@@ -185,9 +185,10 @@ def test_calc_loop_is_stopped():
 
 # ---------- виджеты и сетка ----------
 def test_widget_pairing_includes_new_types():
-    for w in ("gauge", "pbar"):
-        assert set(E.IND_FOR_WIDGET[w]) == {"value", "calc"}
+    assert set(E.IND_FOR_WIDGET["gauge"]) == {"value", "calc", "planfact"}
+    assert "planfact" in E.IND_FOR_WIDGET["pbar"] and "planfact" in E.IND_FOR_WIDGET["eff"]
     assert "pairs" in E.IND_FOR_WIDGET["columns"]
+    assert "pairs" in E.IND_FOR_WIDGET["hbars"] and "counts" in E.IND_FOR_WIDGET["hbars"]
 
 
 def test_key_tab_and_schema_upgrade():
