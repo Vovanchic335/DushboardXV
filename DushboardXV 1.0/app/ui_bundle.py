@@ -7,7 +7,8 @@ from __future__ import annotations
 from .paths import ui_dir
 
 JS_ORDER = ["00_util.js", "10_bridge.js", "20_theme.js", "30_widgets.js", "40_screens.js",
-            "50_dashboard.js", "60_panels.js", "70_data.js", "75_picker.js", "99_main.js"]
+            "50_dashboard.js", "58_cast.js", "60_panels.js", "70_data.js", "75_picker.js",
+            "99_main.js"]
 
 
 def build_html(dev: bool = False) -> str:

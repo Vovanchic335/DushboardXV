@@ -16,6 +16,8 @@ from dataclasses import replace  # noqa: F401  (пригодится при ра
 from .access import roles as R
 from .access.service import (AccessResult, AccessState, authenticate, check_access, directory_of,
                              reload_info, write_accounts, write_roles, _same)
+from .cast import cast_manager
+from . import tv
 from .config.diff import required_perms
 from .config.models import validate_config
 from .config.store import ConfigStore
@@ -697,6 +699,70 @@ class Api:
                 log.exception("Не удалось переключить полноэкранный режим")
         self._full = want
         return {"ok": True, "native": w is not None}
+
+    # ---------- трансляция на ТВ ----------
+    @api_method
+    def cast_status(self):
+        """Жив ли поток, куда он ведёт и что для этого нужно на этом ПК."""
+        self._need("view")
+        st = cast_manager.status()
+        st["device"] = tv.active_name()
+        return st
+
+    @api_method
+    def cast_devices(self):
+        """Ищет телевизоры в сети: Chromecast/Android TV и приёмники Miracast."""
+        self._need("view")
+        return tv.devices()
+
+    @api_method
+    def cast_start(self, device_id="", kind="", audio=False):
+        """Запускает показ. kind: chromecast (поток на ТВ) | miracast (средствами Windows) | link (ссылка)."""
+        self._need("view")
+        kind = kind or ("chromecast" if device_id else "link")
+        if kind == "miracast":
+            if not tv.miracast_supported():
+                return {"ok": False,
+                        "error": "Miracast требует Wi-Fi адаптера с поддержкой Wi-Fi Direct. "
+                                 "На этом компьютере его нет — используйте Chromecast или ссылку."}
+            return tv.open_miracast_panel()
+        # Транслируется только окно программы: оно должно быть развёрнуто и не перекрыто.
+        self._cast_raise_window(True)
+        host = tv.host_of(device_id) if (kind == "chromecast" and device_id) else ""
+        r = cast_manager.start(with_audio=bool(audio), prefer=host)
+        if not r.get("ok"):
+            self._cast_raise_window(False)
+            return r
+        if kind == "chromecast" and device_id:
+            play = tv.play_chromecast(device_id, r.get("media") or "")
+            if not play.get("ok"):
+                cast_manager.stop()                 # не оставляем висеть поток без зрителя
+                self._cast_raise_window(False)
+                return play
+            r["device"] = play.get("device")
+        return r
+
+    @api_method
+    def cast_stop(self):
+        """Останавливает поток и показывает остановку на телевизоре."""
+        self._need("view")
+        tv.stop_all()
+        r = cast_manager.stop()
+        self._cast_raise_window(False)
+        return r
+
+    def _cast_raise_window(self, on: bool):
+        """Пока идёт показ, окно держится поверх остальных — иначе захват покажет чужие окна."""
+        w = self._window
+        if w is None:
+            return
+        try:
+            if on:
+                w.restore()
+                w.show()
+            w.on_top = bool(on)
+        except Exception:  # noqa: BLE001
+            log.debug("Не удалось поднять окно программы", exc_info=True)
 
     # ---------- окно ----------
     @api_method

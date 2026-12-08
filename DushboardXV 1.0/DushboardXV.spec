@@ -1,12 +1,21 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from PyInstaller.utils.hooks import collect_submodules
+
+# pychromecast подключается внутри функции и подгружает контроллеры динамически —
+# без явного сбора подмодулей в .exe попадёт не всё.
+try:
+    hidden = collect_submodules('pychromecast') + collect_submodules('zeroconf')
+except Exception:      # пакеты не установлены — сборка без трансляции на ТВ
+    hidden = []
+
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
     datas=[('app/ui', 'app/ui')],
-    hiddenimports=[],
+    hiddenimports=hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

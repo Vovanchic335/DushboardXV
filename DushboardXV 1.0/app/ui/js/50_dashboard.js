@@ -260,6 +260,8 @@ function renderDashboard() {
     periodPill(),
     refreshPill(),
     h('button', {class: 'pill icon', title: 'Режим показа: на весь экран, без шапки', 'aria-label': 'Режим показа', id: 'btn-kiosk', onclick: enterKiosk}, icon('full')),
+    h('button', {class: 'pill icon', title: 'Трансляция на телевизор', 'aria-label': 'Трансляция на телевизор', id: 'btn-cast',
+      onclick: () => openCastPanel()}, icon('cast')),
     h('button', {class: 'pill icon', title: 'Обновить данные', 'aria-label': 'Обновить данные', id: 'btn-refresh',
       onclick: () => { loadTab(false); }}, icon('refresh')),
     h('button', {class: 'pill icon', title: 'Настройки', 'aria-label': 'Настройки', id: 'btn-settings',
@@ -278,6 +280,7 @@ function renderDashboard() {
     S.kiosk ? kioskBar() : h('div', {class: 'top'}, h('div', {class: 'top-l'}, brandBlock(), sectionDropdown()), tabs, ctl),
     h('div', {class: 'content'}, grid)));
   if (!S.kiosk) fitTop();
+  if (typeof castApplyBadge === 'function') castApplyBadge();   // подсветка «трансляция идёт» переживает перерисовку шапки
   gridMetrics();
   loadTab(true);
 }

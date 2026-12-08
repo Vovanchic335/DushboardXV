@@ -56,6 +56,9 @@ const ICONS = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
   fn: '<path d="M9 5H7.5A2.5 2.5 0 0 0 5 7.5V9M5 9H3.5M5 9v5.5A2.5 2.5 0 0 1 2.5 17M15 11l5 6M20 11l-5 6"/>',
   folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5H10l2 2.5h6.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  cast: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8 21a5.5 5.5 0 0 1 5.5-5.5M8.5 21a1.75 1.75 0 0 1 3.5 0"/>',
+  tv: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6a2 2 0 0 0-2 2v6.5A2.5 2.5 0 0 0 6.5 14"/>',
 };
 function icon(name, cls = 'ic') {
   return h('span', {html: `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`, style: {display: 'inline-flex'}});

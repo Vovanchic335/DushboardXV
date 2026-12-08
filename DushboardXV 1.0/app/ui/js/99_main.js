@@ -25,6 +25,7 @@ async function enterMain() {
   applyFont(S.personal);
   await bridge.call('window_mode', 'main');
   renderDashboard();
+  castWatchStart();
   startAutoRefresh();
 }
 
